@@ -296,7 +296,7 @@ type RocksDB struct {
 	maxOpenFiles    int
 	cbs             connectBlockStats
 	extendedIndex   bool
-	connectBlockMux sync.Mutex
+	connectBlockMux sync.RWMutex
 	// reorgGen advances on every successful Ethereum-type disconnect; embed
 	// in cache keys so a same-height reorg invalidates them lazily.
 	reorgGen atomic.Uint64
@@ -323,6 +323,10 @@ type RocksDB struct {
 	lastAddrContractsCacheStore time.Time
 	setBlockTimesWG             sync.WaitGroup
 	immatureCoinbase            immatureCoinbase
+	// connectBlockMux serializes block connect, disconnect and reconnect, which mutate the records in
+	// addrContractsCache; GetAddrDescContracts copies cached records under its read side. Bulk connect mutates
+	// them without the lock, so bulkConnectActive stops readers from serving the cache while it runs.
+	bulkConnectActive atomic.Bool
 }
 
 const (
@@ -418,7 +422,7 @@ func NewRocksDB(path string, cacheSize, maxOpenFiles int, parser bchain.BlockCha
 		maxOpenFiles:                   maxOpenFiles,
 		cbs:                            connectBlockStats{},
 		extendedIndex:                  extendedIndex,
-		connectBlockMux:                sync.Mutex{},
+		connectBlockMux:                sync.RWMutex{},
 		addrContractsCacheMux:          sync.Mutex{},
 		addrContractsCache:             make(map[string]*unpackedAddrContracts),
 		addrContractsCacheMinSize:      addrContractsCacheMinSize,
