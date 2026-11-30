@@ -54,7 +54,12 @@ if [[ -z "$package_name" ]]; then
   die "coin '$coin' does not define blockbook.package_name"
 fi
 
+# The binary is the same for every coin, so build it once per commit on this host.
+export BB_BINARY_CACHE="${BB_BINARY_CACHE:-${HOME}/.cache/blockbook-binaries}"
+mkdir -p "$BB_BINARY_CACHE"
+
 log "coin=${coin}, package_name=${package_name}"
+log "binary cache: ${BB_BINARY_CACHE}"
 log "building package"
 package_file="$(./contrib/scripts/build-blockbook-local.sh "$coin" | tail -n1)"
 if [[ -z "$package_file" ]]; then
