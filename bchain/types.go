@@ -396,7 +396,6 @@ type BlockChainParser interface {
 	// xpub
 	ParseXpub(xpub string) (*XpubDescriptor, error)
 	DerivationBasePath(descriptor *XpubDescriptor) (string, error)
-	DeriveAddressDescriptors(descriptor *XpubDescriptor, change uint32, indexes []uint32) ([]AddressDescriptor, error)
 	DeriveAddressDescriptorsFromTo(descriptor *XpubDescriptor, change uint32, fromIndex uint32, toIndex uint32) ([]AddressDescriptor, error)
 	// EthereumType specific
 	EthereumTypeGetTokenTransfersFromTx(tx *Tx) (TokenTransfers, error)
