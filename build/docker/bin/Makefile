@@ -59,9 +59,10 @@ lint: prepare-sources
 	cd $(BLOCKBOOK_SRC) && go vet -tags 'unittest integration' ./...
 	cd $(BLOCKBOOK_SRC) && go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) -tags 'unittest integration' -checks 'SA*,-SA1019' ./...
 
-# Reports known vulnerabilities reachable from Blockbook code, including the image's Go toolchain.
+# Install separately so Go's toolchain switching for the scanner does not affect the source scan.
 vulncheck: prepare-sources
-	cd $(BLOCKBOOK_SRC) && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -tags 'unittest' ./... $(ARGS)
+	GOBIN="$(CURDIR)" go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+	cd $(BLOCKBOOK_SRC) && "$(CURDIR)/govulncheck" -tags 'unittest' $(ARGS) ./...
 
 # Regenerates blockbook-api.ts from the Go structs and hands it back to the mounted checkout.
 typescriptify: prepare-sources
