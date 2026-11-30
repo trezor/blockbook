@@ -64,21 +64,6 @@ func IsZeroBigInt(b *big.Int) bool {
 	return len(b.Bits()) == 0
 }
 
-// Compare returns an integer comparing two Amounts. The result will be 0 if a == b, -1 if a < b, and +1 if a > b.
-// Nil Amount is always less then non-nil amount, two nil Amounts are equal
-func (a *Amount) Compare(b *Amount) int {
-	if b == nil {
-		if a == nil {
-			return 0
-		}
-		return 1
-	}
-	if a == nil {
-		return -1
-	}
-	return (*big.Int)(a).Cmp((*big.Int)(b))
-}
-
 // MarshalJSON Amount serialization
 func (a *Amount) MarshalJSON() (out []byte, err error) {
 	if a == nil {

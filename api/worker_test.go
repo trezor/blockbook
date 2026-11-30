@@ -546,7 +546,13 @@ func TestTronBalanceHistoryOverrides(t *testing.T) {
 				}
 			}
 
-			override, hasOverride := tronBalanceHistoryOverrideFromExtraData(json.RawMessage(tt.payload), fallback)
+			// mirrors the worker: a payload that fails to parse yields no extra data
+			var extra *bchain.TronChainExtraData
+			var parsed bchain.TronChainExtraData
+			if err := json.Unmarshal([]byte(tt.payload), &parsed); err == nil {
+				extra = &parsed
+			}
+			override, hasOverride := tronBalanceHistoryOverrideFromExtraDataParsed(extra, fallback)
 			if hasOverride != tt.wantOverride {
 				t.Fatalf("override mismatch: got %v want %v", hasOverride, tt.wantOverride)
 			}

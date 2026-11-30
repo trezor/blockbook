@@ -31,17 +31,6 @@ func parseBase10BigInt(value string) (*big.Int, bool) {
 	return a, ok
 }
 
-func tronBalanceHistoryOverrideFromExtraData(payload json.RawMessage, fallbackValue *big.Int) (tronBalanceHistoryOverride, bool) {
-	if len(payload) == 0 {
-		return tronBalanceHistoryOverride{}, false
-	}
-	var extra bchain.TronChainExtraData
-	if err := json.Unmarshal(payload, &extra); err != nil {
-		return tronBalanceHistoryOverride{}, false
-	}
-	return tronBalanceHistoryOverrideFromExtraDataParsed(&extra, fallbackValue)
-}
-
 func tronBalanceHistoryOverrideFromExtraDataParsed(extra *bchain.TronChainExtraData, fallbackValue *big.Int) (tronBalanceHistoryOverride, bool) {
 	override := tronBalanceHistoryOverride{}
 	if extra == nil {

@@ -866,10 +866,6 @@ func (b *EthereumRPC) erc20BalancesMulticall3(callData string, contractDescs []b
 	return balances, holes
 }
 
-func (b *EthereumRPC) erc20BalancesBatch(batcher batchCaller, callData string, contractDescs []bchain.AddressDescriptor) ([]*big.Int, error) {
-	return b.erc20BalancesBatchAtBlock(batcher, callData, contractDescs, nil)
-}
-
 func (b *EthereumRPC) erc20BalancesBatchAtBlock(batcher batchCaller, callData string, contractDescs []bchain.AddressDescriptor, blockNumber *big.Int) ([]*big.Int, error) {
 	results := make([]string, len(contractDescs))
 	batch := make([]rpc.BatchElem, len(contractDescs))

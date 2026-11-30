@@ -705,7 +705,7 @@ func TestRocksDB_Index_BitcoinType(t *testing.T) {
 	}
 
 	// test public methods for address balance and tx addresses
-	ab, err := d.GetAddressBalance(dbtestdata.Addr5, AddressBalanceDetailUTXO)
+	ab, err := d.GetAddrDescBalance(addressToAddrDesc(dbtestdata.Addr5, d.chainParser), AddressBalanceDetailUTXO)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -723,12 +723,12 @@ func TestRocksDB_Index_BitcoinType(t *testing.T) {
 		},
 	}
 	if !reflect.DeepEqual(ab, abw) {
-		t.Errorf("GetAddressBalance() = %+v, want %+v", ab, abw)
+		t.Errorf("GetAddrDescBalance() = %+v, want %+v", ab, abw)
 	}
 	rs := ab.ReceivedSat()
 	rsw := dbtestdata.SatB1T2A5.Add(dbtestdata.SatB1T2A5, dbtestdata.SatB2T3A5)
 	if rs.Cmp(rsw) != 0 {
-		t.Errorf("GetAddressBalance().ReceivedSat() = %v, want %v", rs, rsw)
+		t.Errorf("GetAddrDescBalance().ReceivedSat() = %v, want %v", rs, rsw)
 	}
 
 	ta, err := d.GetTxAddresses(dbtestdata.TxidB2T1)

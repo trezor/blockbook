@@ -410,7 +410,13 @@ func TestTronParser_UnpackBlockHash_NoPrefix(t *testing.T) {
 // generated client types are built from, so a new payload cannot ship untyped.
 func TestTronParser_ChainExtraPayloadRegistered(t *testing.T) {
 	p := NewTronParser(6, false)
-	reg, ok := bchain.ChainExtraPayloadByType(p.GetChainExtraPayloadType())
+	var reg bchain.ChainExtraPayload
+	ok := false
+	for _, entry := range bchain.ChainExtraPayloads {
+		if entry.Type == p.GetChainExtraPayloadType() {
+			reg, ok = entry, true
+		}
+	}
 	require.True(t, ok, "payloadType %q is not in bchain.ChainExtraPayloads", p.GetChainExtraPayloadType())
 	require.IsType(t, bchain.TronChainExtraData{}, reg.Tx)
 	require.IsType(t, bchain.TronAccountExtraData{}, reg.Account)
