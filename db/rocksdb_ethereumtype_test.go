@@ -1687,10 +1687,6 @@ func Benchmark_packUnpackUnpackedkAddrContracts_Mixed(b *testing.B) {
 
 func Test_packUnpackAddrContracts(t *testing.T) {
 	parser := ethereumTestnetParser()
-	type args struct {
-		buf      []byte
-		addrDesc bchain.AddressDescriptor
-	}
 	tests := []struct {
 		name string
 		data AddrContracts

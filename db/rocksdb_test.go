@@ -1713,9 +1713,6 @@ func Test_packUnpackString(t *testing.T) {
 }
 
 func TestRocksDB_packTxIndexes_unpackTxIndexes(t *testing.T) {
-	type args struct {
-		txi []txIndexes
-	}
 	tests := []struct {
 		name string
 		data []txIndexes

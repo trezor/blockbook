@@ -55,7 +55,7 @@ type oneInchFeeProvider struct {
 }
 
 // NewOneInchFeesProvider initializes https://api.1inch.dev provider
-func NewOneInchFeesProvider(chain bchain.BlockChain, params string, metrics *common.Metrics) (alternativeFeeProviderInterface, error) {
+func NewOneInchFeesProvider(params string, metrics *common.Metrics) (alternativeFeeProviderInterface, error) {
 	p := &oneInchFeeProvider{alternativeFeeProvider: &alternativeFeeProvider{metrics: metrics, name: "1inch"}}
 	err := json.Unmarshal([]byte(params), &p.params)
 	if err != nil {
@@ -68,7 +68,6 @@ func NewOneInchFeesProvider(chain bchain.BlockChain, params string, metrics *com
 	if p.apiKey == "" {
 		return nil, errors.New("NewOneInchFeesProvider: missing ONE_INCH_API_KEY env variable.")
 	}
-	p.chain = chain
 	// Fees are fetched on demand: cached for periodSeconds, kept through
 	// throttling bursts for the configured stale window (defaults to 10 minutes).
 	p.ttl = time.Duration(p.params.PeriodSeconds) * time.Second

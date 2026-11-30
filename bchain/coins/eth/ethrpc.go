@@ -1015,12 +1015,12 @@ func (b *EthereumRPC) subscribe(name string, f func() (bchain.EVMClientSubscript
 func (b *EthereumRPC) initAlternativeFeeProvider() error {
 	var err error
 	if b.ChainConfig.AlternativeEstimateFee == "1inch" {
-		if b.alternativeFeeProvider, err = NewOneInchFeesProvider(b, b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
+		if b.alternativeFeeProvider, err = NewOneInchFeesProvider(b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
 			b.alternativeFeeProvider = nil
 			return err
 		}
 	} else if b.ChainConfig.AlternativeEstimateFee == "infura" {
-		if b.alternativeFeeProvider, err = NewInfuraFeesProvider(b, b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
+		if b.alternativeFeeProvider, err = NewInfuraFeesProvider(b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
 			b.alternativeFeeProvider = nil
 			return err
 		}

@@ -252,12 +252,6 @@ func (s *InternalServer) Run() error {
 	return s.https.ListenAndServeTLS(fmt.Sprint(s.certFiles, ".crt"), fmt.Sprint(s.certFiles, ".key"))
 }
 
-// Close closes the server
-func (s *InternalServer) Close() error {
-	glog.Infof("internal server: closing")
-	return s.https.Close()
-}
-
 // Shutdown shuts down the server
 func (s *InternalServer) Shutdown(ctx context.Context) error {
 	glog.Infof("internal server: shutdown")

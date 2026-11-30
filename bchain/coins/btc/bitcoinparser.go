@@ -2,7 +2,6 @@ package btc
 
 import (
 	"encoding/json"
-	"math/big"
 
 	"github.com/martinboehm/btcd/wire"
 	"github.com/martinboehm/btcutil/chaincfg"
@@ -77,7 +76,6 @@ type ScriptPubKey struct {
 
 // Vout contains data about tx output
 type Vout struct {
-	ValueSat     big.Int
 	JsonValue    common.JSONNumber `json:"value"`
 	N            uint32            `json:"n"`
 	ScriptPubKey ScriptPubKey      `json:"scriptPubKey"`

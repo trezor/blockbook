@@ -267,12 +267,6 @@ func (s *PublicServer) ConnectFullPublicInterface() {
 	s.isFullInterface = true
 }
 
-// Close closes the server
-func (s *PublicServer) Close() error {
-	glog.Infof("public server: closing")
-	return s.https.Close()
-}
-
 // Shutdown shuts down the server. http.Server.Shutdown does not drain
 // hijacked WebSocket connections, so after the HTTP listener stops we also
 // drain the WebSocket server's in-flight DB-touching goroutines; otherwise a

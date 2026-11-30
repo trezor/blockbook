@@ -31,7 +31,6 @@ type BitcoinLikeParser struct {
 	*bchain.BaseParser
 	Params                       *chaincfg.Params
 	OutputScriptToAddressesFunc  OutputScriptToAddressesFunc
-	XPubMagic                    uint32
 	XPubMagicSegwitP2sh          uint32
 	XPubMagicSegwitNative        uint32
 	Slip44                       uint32
@@ -48,7 +47,6 @@ func NewBitcoinLikeParser(params *chaincfg.Params, c *Configuration) *BitcoinLik
 			AddressAliases:       c.AddressAliases,
 		},
 		Params:                       params,
-		XPubMagic:                    c.XPubMagic,
 		XPubMagicSegwitP2sh:          c.XPubMagicSegwitP2sh,
 		XPubMagicSegwitNative:        c.XPubMagicSegwitNative,
 		Slip44:                       c.Slip44,
