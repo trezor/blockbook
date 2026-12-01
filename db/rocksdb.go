@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -346,9 +347,6 @@ const (
 	cfFunctionSignatures
 	cfBlockInternalDataErrors
 
-	// cfAddressAliases is no longer written or read; kept so existing databases still open.
-	cfAddressAliases
-
 	// cfErcProtocols stores per-protocol detection records keyed by contract;
 	// decoupled from cfContracts so API writes never collide with sync.
 	cfErcProtocols
@@ -360,7 +358,10 @@ var cfBaseNames = []string{"default", "height", "addresses", "blockTxs", "transa
 
 // type specific columns
 var cfNamesBitcoinType = []string{"addressBalance", "txAddresses", "blockFilter"}
-var cfNamesEthereumType = []string{"addressContracts", "internalData", "contracts", "functionSignatures", "blockInternalDataErrors", "addressAliases", "ercProtocols"}
+var cfNamesEthereumType = []string{"addressContracts", "internalData", "contracts", "functionSignatures", "blockInternalDataErrors", "ercProtocols"}
+
+// cfNamesObsolete are column families no longer used; openDB drops them from existing databases.
+var cfNamesObsolete = []string{"addressAliases"}
 
 func openDB(path string, c *grocksdb.Cache, openFiles int) (*grocksdb.DB, []*grocksdb.ColumnFamilyHandle, error) {
 	// opts with bloom filter
@@ -375,11 +376,33 @@ func openDB(path string, c *grocksdb.Cache, openFiles int) (*grocksdb.DB, []*gro
 	for i := 0; i < count; i++ {
 		cfOptions = append(cfOptions, opts)
 	}
-	db, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, cfNames, cfOptions)
+	// RocksDB opens only when every existing column family is listed, so the obsolete ones are opened too.
+	names := append([]string{}, cfNames...)
+	if existing, err := repairListColumnFamilies(path); err == nil {
+		for _, n := range cfNamesObsolete {
+			if slices.Contains(existing, n) {
+				names = append(names, n)
+				cfOptions = append(cfOptions, opts)
+			}
+		}
+	}
+	db, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, names, cfOptions)
 	if err != nil {
 		return nil, nil, err
 	}
-	return db, cfh, nil
+	for i := len(cfNames); i < len(names); i++ {
+		if err := db.DropColumnFamily(cfh[i]); err != nil {
+			// obsolete handles before i are already released
+			for _, h := range append(cfh[:len(cfNames):len(cfNames)], cfh[i:]...) {
+				h.Destroy()
+			}
+			db.Close()
+			return nil, nil, errors.Annotatef(err, "drop obsolete column %s", names[i])
+		}
+		cfh[i].Destroy()
+		glog.Infof("rocksdb: dropped obsolete column %s", names[i])
+	}
+	return db, cfh[:len(cfNames)], nil
 }
 
 // NewRocksDB opens an internal handle to RocksDB environment.  Close

@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/juju/errors"
@@ -2486,5 +2488,65 @@ func Benchmark_contractIndexLookup(b *testing.B) {
 				_, _ = acs.findContractIndex(addrDesc, target, hot)
 			}
 		})
+	}
+}
+
+func TestOpenDB_DropsObsoleteAddressAliases(t *testing.T) {
+	d := setupRocksDB(t, ethereumTestnetParser())
+	path := d.path
+	defer os.RemoveAll(path)
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// recreate the column the way a database synced by an older version has it
+	c := grocksdb.NewLRUCache(100000)
+	opts := createAndSetDBOptions(10, c, -1)
+	names := append(append([]string{}, cfNames...), "addressAliases")
+	cfOptions := make([]*grocksdb.Options, len(names))
+	for i := range cfOptions {
+		cfOptions[i] = opts
+	}
+	raw, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, names, cfOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wo := grocksdb.NewDefaultWriteOptions()
+	if err := raw.PutCF(wo, cfh[len(cfh)-1], []byte("0x1234"), []byte("name")); err != nil {
+		t.Fatal(err)
+	}
+	wo.Destroy()
+	for _, h := range cfh {
+		h.Destroy()
+	}
+	raw.Close()
+
+	listed, err := repairListColumnFamilies(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(listed, "addressAliases") {
+		t.Fatalf("test setup: addressAliases not created, got %v", listed)
+	}
+
+	// the open drops the column, a later open finds nothing left to drop
+	for i := 0; i < 2; i++ {
+		d, err = NewRocksDB(path, 100000, -1, ethereumTestnetParser(), nil, false)
+		if err != nil {
+			t.Fatalf("open %d: %v", i, err)
+		}
+		if len(d.cfh) != len(cfNames) {
+			t.Fatalf("open %d: %d column handles, want %d", i, len(d.cfh), len(cfNames))
+		}
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
+		listed, err = repairListColumnFamilies(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(listed, "addressAliases") {
+			t.Fatalf("open %d: addressAliases still present: %v", i, listed)
+		}
 	}
 }

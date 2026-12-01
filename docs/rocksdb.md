@@ -37,7 +37,7 @@ Column families used only by **Bitcoin type** coins:
 
 Column families used only by **Ethereum type** coins:
 
-- addressContracts, internalData, contracts, functionSignatures, blockInternalDataErrors, addressAliases
+- addressContracts, internalData, contracts, functionSignatures, blockInternalDataErrors, ercProtocols
 
 **Column families description:**
 
@@ -257,10 +257,6 @@ Column families used only by **Ethereum type** coins:
   ```
   (blockHeight uint32) -> (blockHash [32]byte)+(retryCount byte)+(errorMessage []byte)
   ```
-
-- **addressAliases** (used only by Ethereum type coins)
-
-  No longer written or read. The column is kept so that existing databases still open.
 
 **Note:**
 The `txid` field as specified in this documentation is a byte array of fixed size with length 32 bytes (_[32]byte_), however some coins may define other fixed size lengths.
