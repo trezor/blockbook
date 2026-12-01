@@ -164,6 +164,16 @@ func httpTestsEthereumType(t *testing.T, ts *httptest.Server) {
 				`{"ts":1574340000,"rates":{"usd":-1}}`,
 			},
 		},
+		{
+			// names are resolved by the client; Blockbook rejects them like any other non-address
+			name:        "apiAddress ENS name is rejected",
+			r:           newGetRequest(ts.URL + "/api/v2/address/vitalik.eth"),
+			status:      http.StatusBadRequest,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"error":"Invalid address`,
+			},
+		},
 	}
 
 	performHttpTests(tests, t, ts)
