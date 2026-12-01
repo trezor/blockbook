@@ -124,7 +124,7 @@ func (b *EthereumRPC) ResolveENS(name string) (*bchain.ENSResolution, error) {
 
 	name = strings.ToLower(strings.TrimSpace(name))
 	if !strings.HasSuffix(name, ".eth") {
-		glog.Errorf("ResolveENS: Invalid ENS name %s", name)
+		glog.Infof("ResolveENS: Invalid ENS name %s", name)
 		return &bchain.ENSResolution{Name: name, Error: "invalid ENS name"}, errors.New("invalid ENS name")
 	}
 
@@ -161,7 +161,7 @@ func (b *EthereumRPC) ResolveENS(name string) (*bchain.ENSResolution, error) {
 	glog.Infof("ResolveENS: Resolver address: %s", resolverAddr)
 
 	if resolverAddr == EthereumZeroAddress {
-		glog.Errorf("ResolveENS: No resolver set for %s", name)
+		glog.Infof("ResolveENS: No resolver set for %s", name)
 		return &bchain.ENSResolution{Name: name, Error: "no resolver set"}, errors.New("no resolver set")
 	}
 
@@ -185,7 +185,7 @@ func (b *EthereumRPC) ResolveENS(name string) (*bchain.ENSResolution, error) {
 	}
 
 	if address == EthereumZeroAddress {
-		glog.Errorf("ResolveENS: ENS name %s not found", name)
+		glog.Infof("ResolveENS: ENS name %s not found", name)
 		return &bchain.ENSResolution{Name: name, Error: "ENS name not found"}, errors.New("ENS name not found")
 	}
 

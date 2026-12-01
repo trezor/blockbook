@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	stderrors "errors"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -726,7 +728,7 @@ func (s *WebsocketServer) inputLoop(c *websocketChannel) {
 			var req WsReq
 			err := json.Unmarshal(d, &req)
 			if err != nil {
-				glog.Error("Error parsing message from ", c.id, ", len ", len(d), ", preview ", getWebsocketPayloadPreview(d), ", ", err)
+				glog.Warning("Error parsing message from ", c.id, ", len ", len(d), ", preview ", getWebsocketPayloadPreview(d), ", ", err)
 				s.closeChannel(c, "protocol_error")
 				return
 			}
@@ -765,7 +767,7 @@ func (s *WebsocketServer) inputLoop(c *websocketChannel) {
 				s.onRequest(c, &req)
 			}(req)
 		case websocket.BinaryMessage:
-			glog.Error("Binary message received from ", c.id, ", ", c.ip)
+			glog.Warning("Binary message received from ", c.id, ", ", c.ip)
 			s.closeChannel(c, "protocol_error")
 			return
 		}
@@ -788,7 +790,10 @@ func (s *WebsocketServer) outputLoop(c *websocketChannel) {
 		err := c.conn.WriteJSON(m)
 		c.finalize(m)
 		if err != nil {
-			glog.Error("Error sending message to ", c.id, ", ", err)
+			// a write that loses the race with a closing connection is a normal disconnect
+			if !stderrors.Is(err, websocket.ErrCloseSent) && !stderrors.Is(err, net.ErrClosed) {
+				glog.Warning("Error sending message to ", c.id, ", ", err)
+			}
 			s.closeChannel(c, "write_error")
 			return
 		}
@@ -1082,7 +1087,14 @@ func (s *WebsocketServer) onRequest(c *websocketChannel, req *WsReq) {
 			s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "success"}).Inc()
 		} else {
 			if apiErr, ok := err.(*api.APIError); (!ok || !apiErr.Public) && s.errorLogBudget.allow(time.Now()) {
-				glog.Error("Client ", c.id, " onMessage ", req.Method, ": ", truncateWebsocketText(errors.ErrorStack(err)), ", data len ", len(req.Params), ", preview ", getWebsocketPayloadPreview(req.Params))
+				msg := []interface{}{"Client ", c.id, " onMessage ", req.Method, ": ", truncateWebsocketText(errors.ErrorStack(err)), ", data len ", len(req.Params), ", preview ", getWebsocketPayloadPreview(req.Params)}
+				// a node rejecting a send, fee estimate or call is caused by the request
+				switch req.Method {
+				case "sendTransaction", "estimateFee", "rpcCall":
+					glog.Warning(msg...)
+				default:
+					glog.Error(msg...)
+				}
 			}
 			s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "failure"}).Inc()
 			e := resultError{}

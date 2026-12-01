@@ -1195,7 +1195,7 @@ func (p *AlternativeSendTxProvider) reconcileMempoolTxs() {
 			// provider_missing stays the missing-run rule's own exit and its residence reads as "how
 			// long after the drop".
 			if timedOut {
-				glog.Warningf("alternative mempool: evicting %s at the cache timeout, last answer was null%s, age %s", tx.txid, slotLabel(tx.tx), age.Round(time.Second))
+				glog.Infof("alternative mempool: evicting %s at the cache timeout, last answer was null%s, age %s", tx.txid, slotLabel(tx.tx), age.Round(time.Second))
 				p.evictMempoolTx("timeout", tx.txid, tx.tx.time)
 				continue
 			}
@@ -1206,10 +1206,10 @@ func (p *AlternativeSendTxProvider) reconcileMempoolTxs() {
 				// the eviction check reruns only at the next due probe, which the age backoff can push
 				// well past missingTimeout - name that real horizon, not missingTimeout alone
 				horizon := max(p.missingTimeout(), probeInterval(age))
-				glog.Warningf("alternative mempool: %s no longer surfaced by the alternative provider%s, age %s; evicting at the next probe, no sooner than %s from now, unless it reappears", tx.txid, slotLabel(tx.tx), age.Round(time.Second), horizon)
+				glog.Infof("alternative mempool: %s no longer surfaced by the alternative provider%s, age %s; evicting at the next probe, no sooner than %s from now, unless it reappears", tx.txid, slotLabel(tx.tx), age.Round(time.Second), horizon)
 			}
 			if missingSince != 0 && time.Since(time.Unix(int64(missingSince), 0)) >= p.missingTimeout() {
-				glog.Warningf("alternative mempool: evicting %s%s, null answers for %s, age %s", tx.txid, slotLabel(tx.tx), time.Since(time.Unix(int64(missingSince), 0)).Round(time.Second), age.Round(time.Second))
+				glog.Infof("alternative mempool: evicting %s%s, null answers for %s, age %s", tx.txid, slotLabel(tx.tx), time.Since(time.Unix(int64(missingSince), 0)).Round(time.Second), age.Round(time.Second))
 				p.evictMempoolTx("provider_missing", tx.txid, tx.tx.time)
 				continue
 			}
@@ -1218,7 +1218,7 @@ func (p *AlternativeSendTxProvider) reconcileMempoolTxs() {
 		}
 		// surfaced (again): a transient gap must not accumulate toward the missing eviction
 		if missingSince := p.clearMissing(tx.txid, tx.tx); missingSince != 0 {
-			glog.Warningf("alternative mempool: %s surfaced by the alternative provider again after %s of null answers%s, age %s", tx.txid, time.Since(time.Unix(int64(missingSince), 0)).Round(time.Second), slotLabel(tx.tx), age.Round(time.Second))
+			glog.Infof("alternative mempool: %s surfaced by the alternative provider again after %s of null answers%s, age %s", tx.txid, time.Since(time.Unix(int64(missingSince), 0)).Round(time.Second), slotLabel(tx.tx), age.Round(time.Second))
 		}
 
 		if timedOut {

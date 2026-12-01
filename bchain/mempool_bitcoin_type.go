@@ -177,7 +177,7 @@ func (m *MempoolBitcoinType) getInputAddress(payload *chanInputPayload) *addrInd
 	if addrDesc == nil {
 		itx, err := m.chain.GetTransactionForMempool(vin.Txid)
 		if err != nil {
-			glog.Error("cannot get transaction ", vin.Txid, ": ", err)
+			glog.Warning("cannot get transaction ", vin.Txid, ": ", err)
 			return nil
 		}
 		if int(vin.Vout) >= len(itx.Vout) {
@@ -247,7 +247,7 @@ func (m *MempoolBitcoinType) getTxAddrs(txid string, tx *Tx, chanInput chan chan
 		var err error
 		tx, err = m.chain.GetTransactionForMempool(txid)
 		if err != nil {
-			glog.Error("cannot get transaction ", txid, ": ", err)
+			glog.Warning("cannot get transaction ", txid, ": ", err)
 			return nil, "", false
 		}
 	}
