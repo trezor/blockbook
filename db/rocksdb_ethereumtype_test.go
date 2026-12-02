@@ -2553,7 +2553,7 @@ func TestMigrateToV8_DropsObsoleteAddressAliases(t *testing.T) {
 		if err := d.Close(); err != nil {
 			t.Fatal(err)
 		}
-		listed, err := repairListColumnFamilies(path)
+		listed, err := listColumnFamilies(path)
 		if err != nil {
 			t.Fatal(err)
 		}
