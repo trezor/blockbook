@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/juju/errors"
@@ -2486,5 +2488,94 @@ func Benchmark_contractIndexLookup(b *testing.B) {
 				_, _ = acs.findContractIndex(addrDesc, target, hot)
 			}
 		})
+	}
+}
+
+func TestMigrateToV8_DropsObsoleteAddressAliases(t *testing.T) {
+	d := setupRocksDB(t, ethereumTestnetParser())
+	path := d.path
+	defer os.RemoveAll(path)
+	// stamp the columns as a v7 database has them
+	for i := range d.is.DbColumns {
+		d.is.DbColumns[i].Version = 7
+	}
+	if err := d.StoreInternalState(d.is); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// recreate the column the way a database synced by an older version has it
+	c := grocksdb.NewLRUCache(100000)
+	opts := createAndSetDBOptions(10, c, -1)
+	names := append(append([]string{}, cfNames...), "addressAliases")
+	cfOptions := make([]*grocksdb.Options, len(names))
+	for i := range cfOptions {
+		cfOptions[i] = opts
+	}
+	raw, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, names, cfOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wo := grocksdb.NewDefaultWriteOptions()
+	if err := raw.PutCF(wo, cfh[len(cfh)-1], []byte("0x1234"), []byte("name")); err != nil {
+		t.Fatal(err)
+	}
+	wo.Destroy()
+	for _, h := range cfh {
+		h.Destroy()
+	}
+	raw.Close()
+
+	// the first open migrates v7 to v8 and drops the column, the second finds a v8 database
+	for i := 0; i < 2; i++ {
+		d, err = NewRocksDB(path, 100000, -1, ethereumTestnetParser(), nil, false)
+		if err != nil {
+			t.Fatalf("open %d: %v", i, err)
+		}
+		is, err := d.LoadInternalState(&common.Config{CoinName: "coin-unittest"})
+		if err != nil {
+			t.Fatalf("open %d: %v", i, err)
+		}
+		d.SetInternalState(is)
+		if len(d.cfh) != len(cfNames) {
+			t.Fatalf("open %d: %d column handles, want %d", i, len(d.cfh), len(cfNames))
+		}
+		for _, col := range is.DbColumns {
+			if col.Version != 8 {
+				t.Fatalf("open %d: column %s has version %d, want 8", i, col.Name, col.Version)
+			}
+		}
+		if err := d.StoreInternalState(is); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
+		listed, err := repairListColumnFamilies(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(listed, "addressAliases") {
+			t.Fatalf("open %d: addressAliases still present: %v", i, listed)
+		}
+	}
+
+	// a database of an unknown version is refused
+	d, err = NewRocksDB(path, 100000, -1, ethereumTestnetParser(), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	is, err := d.LoadInternalState(&common.Config{CoinName: "coin-unittest"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range is.DbColumns {
+		is.DbColumns[i].Version = 9
+	}
+	if _, err := d.checkColumns(is); err == nil {
+		t.Fatal("columns of version 9 accepted")
 	}
 }

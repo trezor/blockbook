@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -23,7 +24,7 @@ import (
 	"github.com/trezor/blockbook/common"
 )
 
-const dbVersion = 7
+const dbVersion = 8
 
 const packedHeightBytes = 4
 const maxAddrDescLen = 1024
@@ -346,9 +347,6 @@ const (
 	cfFunctionSignatures
 	cfBlockInternalDataErrors
 
-	// cfAddressAliases is no longer written or read; kept so existing databases still open.
-	cfAddressAliases
-
 	// cfErcProtocols stores per-protocol detection records keyed by contract;
 	// decoupled from cfContracts so API writes never collide with sync.
 	cfErcProtocols
@@ -360,7 +358,10 @@ var cfBaseNames = []string{"default", "height", "addresses", "blockTxs", "transa
 
 // type specific columns
 var cfNamesBitcoinType = []string{"addressBalance", "txAddresses", "blockFilter"}
-var cfNamesEthereumType = []string{"addressContracts", "internalData", "contracts", "functionSignatures", "blockInternalDataErrors", "addressAliases", "ercProtocols"}
+var cfNamesEthereumType = []string{"addressContracts", "internalData", "contracts", "functionSignatures", "blockInternalDataErrors", "ercProtocols"}
+
+// cfNamesObsolete are column families no longer used; the migration to v8 drops them.
+var cfNamesObsolete = []string{"addressAliases"}
 
 func openDB(path string, c *grocksdb.Cache, openFiles int) (*grocksdb.DB, []*grocksdb.ColumnFamilyHandle, error) {
 	// opts with bloom filter
@@ -375,7 +376,18 @@ func openDB(path string, c *grocksdb.Cache, openFiles int) (*grocksdb.DB, []*gro
 	for i := 0; i < count; i++ {
 		cfOptions = append(cfOptions, opts)
 	}
-	db, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, cfNames, cfOptions)
+	// RocksDB opens only when every existing column family is listed, so the obsolete ones are opened too.
+	// Their handles follow the regular ones and are dropped by the migration to v8.
+	names := append([]string{}, cfNames...)
+	if existing, err := repairListColumnFamilies(path); err == nil {
+		for _, n := range cfNamesObsolete {
+			if slices.Contains(existing, n) {
+				names = append(names, n)
+				cfOptions = append(cfOptions, opts)
+			}
+		}
+	}
+	db, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, names, cfOptions)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -2377,10 +2389,34 @@ func (d *RocksDB) migrateVersion6To7(sc, nc *common.InternalStateColumn) error {
 	return nil
 }
 
+// dropObsoleteColumns drops the column families opened only so that an older database could open.
+func (d *RocksDB) dropObsoleteColumns() error {
+	for len(d.cfh) > len(cfNames) {
+		h := d.cfh[len(d.cfh)-1]
+		name := h.Name()
+		if err := d.db.DropColumnFamily(h); err != nil {
+			return errors.Annotatef(err, "drop obsolete column %s", name)
+		}
+		h.Destroy()
+		d.cfh = d.cfh[:len(d.cfh)-1]
+		glog.Infof("rocksdb: dropped obsolete column %s", name)
+	}
+	return nil
+}
+
+// migrateToVersion8 upgrades a v6 or v7 column; v8 changes no column format, it only drops obsolete columns.
+func (d *RocksDB) migrateToVersion8(sc, nc *common.InternalStateColumn) error {
+	if sc.Version == 6 {
+		return d.migrateVersion6To7(sc, nc)
+	}
+	return nil
+}
+
 func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalStateColumn, error) {
 	// make sure that column stats match the columns
 	sc := is.DbColumns
 	nc := make([]common.InternalStateColumn, len(cfNames))
+	upgradedToV8 := false
 	for i := 0; i < len(nc); i++ {
 		nc[i].Name = cfNames[i]
 		nc[i].Version = dbVersion
@@ -2393,11 +2429,12 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 						if err != nil {
 							return nil, err
 						}
-					} else if sc[j].Version == 6 && dbVersion == 7 {
-						err := d.migrateVersion6To7(&sc[j], &nc[i])
+					} else if (sc[j].Version == 6 || sc[j].Version == 7) && dbVersion == 8 {
+						err := d.migrateToVersion8(&sc[j], &nc[i])
 						if err != nil {
 							return nil, err
 						}
+						upgradedToV8 = true
 					} else {
 						return nil, errors.Errorf("DB version %v of column '%v' does not match the required version %v. DB is not compatible.", sc[j].Version, sc[j].Name, dbVersion)
 					}
@@ -2408,6 +2445,11 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 				nc[i].Updated = sc[j].Updated
 				break
 			}
+		}
+	}
+	if upgradedToV8 {
+		if err := d.dropObsoleteColumns(); err != nil {
+			return nil, err
 		}
 	}
 	return nc, nil
