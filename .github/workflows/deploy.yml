@@ -157,6 +157,8 @@ jobs:
         env:
           VARS_JSON: ${{ toJSON(vars) }}
           COINS_INPUT: ${{ inputs.coins || 'ALL' }}
+          # Coins held back from auto-deploys only, e.g. while someone tests against that instance.
+          AUTO_DEPLOY_SKIP: ${{ github.event_name == 'workflow_run' && vars.BB_DEV_AUTO_DEPLOY_SKIP || '' }}
         run: python3 ./.github/scripts/deploy_plan.py
 
   build:

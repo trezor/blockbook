@@ -7,6 +7,7 @@ from pathlib import Path
 
 from runner import (
     ValidationError,
+    canonical_coin_name,
     fail,
     load_coin_context,
     load_test_coin_name,
@@ -43,6 +44,16 @@ def build_connectivity_regex(names) -> str:
     return "TestIntegration/(" + "|".join(escaped) + ")/connectivity"
 
 
+def apply_auto_deploy_skip(requested, raw_skip, known_coins):
+    # Returns the coins to deploy, the skipped ones and skip tokens matching no coin.
+    tokens = [t.strip().lower() for t in re.split(r"[\s,]+", raw_skip) if t.strip()]
+    names = {canonical_coin_name(t, known_coins) for t in tokens}
+    unknown = sorted(n for n in names if n not in known_coins)
+    kept = [coin for coin in requested if coin not in names]
+    skipped = [coin for coin in requested if coin in names]
+    return kept, skipped, unknown
+
+
 def main() -> None:
     workspace = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
     try:
@@ -56,6 +67,17 @@ def main() -> None:
         requested = resolve_deploy_selection(context, coins_input)
     except ValidationError as exc:
         fail(str(exc))
+
+    # Set only for auto-deploys; manual deploys always deploy what was requested.
+    requested, skipped, unknown_skip = apply_auto_deploy_skip(
+        requested, os.environ.get("AUTO_DEPLOY_SKIP", ""), context.all_coins
+    )
+    if unknown_skip:
+        print(f"::warning::BB_DEV_AUTO_DEPLOY_SKIP names unknown coins: {', '.join(unknown_skip)}")
+    if skipped:
+        log("BB_DEV_AUTO_DEPLOY_SKIP: skipping " + ", ".join(skipped))
+    if not requested:
+        fail("BB_DEV_AUTO_DEPLOY_SKIP skips every deployable coin; use BB_DEV_AUTO_DEPLOY_PAUSED=true to pause all")
 
     runner_matrix = []
     e2e_names = []
@@ -103,6 +125,8 @@ def main() -> None:
         "",
         "E2E test coins: " + ", ".join(unique_test_coins),
     ]
+    if skipped:
+        summary_lines += ["", "Skipped by `BB_DEV_AUTO_DEPLOY_SKIP`: " + ", ".join(skipped)]
     write_step_summary("\n".join(summary_lines))
 
 
