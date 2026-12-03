@@ -175,6 +175,10 @@ On EVM chains the internal server also exposes `/admin/contract-info/` (same Bas
     `master`, for example while someone tests against dev or after a manual rollback. Manual deploys are unaffected.
     Merges made while paused are not deployed afterwards; the next merge or a manual `coins=ALL` deploy catches up.
 
+-   `BB_DEV_AUTO_DEPLOY_SKIP` - Comma/space separated coins the automatic dev redeploy leaves alone while the rest keep
+    deploying. Manual deploys are unaffected. If it would skip every deployable coin the run fails; use
+    `BB_DEV_AUTO_DEPLOY_PAUSED` for that.
+
 -   `BB_RPC_URLS` (repository secret) - `KEY=VALUE` lines carrying every `BB_DEV_RPC_URL_*` / `BB_PROD_RPC_URL_*`
     value for CI. Provider URLs embed auth tokens and Actions variables are printed unmasked in public job logs, so
     the exporter masks each URL and fails a job that still finds these names among repository variables. Dependabot
