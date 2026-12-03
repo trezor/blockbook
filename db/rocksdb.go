@@ -360,8 +360,7 @@ var cfBaseNames = []string{"default", "height", "addresses", "blockTxs", "transa
 var cfNamesBitcoinType = []string{"addressBalance", "txAddresses", "blockFilter"}
 var cfNamesEthereumType = []string{"addressContracts", "internalData", "contracts", "functionSignatures", "blockInternalDataErrors", "ercProtocols"}
 
-// cfNamesObsolete are column families no longer used; the migration to v8 drops them.
-var cfNamesObsolete = []string{"addressAliases"}
+const cfAddressAliasesName = "addressAliases"
 
 func openDB(path string, c *grocksdb.Cache, openFiles int) (*grocksdb.DB, []*grocksdb.ColumnFamilyHandle, error) {
 	// opts with bloom filter
@@ -376,16 +375,12 @@ func openDB(path string, c *grocksdb.Cache, openFiles int) (*grocksdb.DB, []*gro
 	for i := 0; i < count; i++ {
 		cfOptions = append(cfOptions, opts)
 	}
-	// RocksDB opens only when every existing column family is listed, so the obsolete ones are opened too.
-	// Their handles follow the regular ones and are dropped by the migration to v8.
-	names := append([]string{}, cfNames...)
-	if existing, err := repairListColumnFamilies(path); err == nil {
-		for _, n := range cfNamesObsolete {
-			if slices.Contains(existing, n) {
-				names = append(names, n)
-				cfOptions = append(cfOptions, opts)
-			}
-		}
+	// RocksDB requires every existing column family at open. addressAliases exists before the v8 migration,
+	// or on a v8 database after an older binary recreated it.
+	names := cfNames
+	if existing, err := repairListColumnFamilies(path); err == nil && slices.Contains(existing, cfAddressAliasesName) {
+		names = append(slices.Clone(cfNames), cfAddressAliasesName)
+		cfOptions = append(cfOptions, opts)
 	}
 	db, cfh, err := grocksdb.OpenDbColumnFamilies(opts, path, names, cfOptions)
 	if err != nil {
@@ -2389,25 +2384,19 @@ func (d *RocksDB) migrateVersion6To7(sc, nc *common.InternalStateColumn) error {
 	return nil
 }
 
-// dropObsoleteColumns drops the column families opened only so that an older database could open.
-func (d *RocksDB) dropObsoleteColumns() error {
-	for len(d.cfh) > len(cfNames) {
-		h := d.cfh[len(d.cfh)-1]
-		name := h.Name()
+// migrateToVersion8 drops addressAliases after all column versions have been checked.
+func (d *RocksDB) migrateToVersion8() error {
+	for i, h := range d.cfh {
+		if h.Name() != cfAddressAliasesName {
+			continue
+		}
 		if err := d.db.DropColumnFamily(h); err != nil {
-			return errors.Annotatef(err, "drop obsolete column %s", name)
+			return errors.Annotate(err, "v8 migration: drop addressAliases column family")
 		}
 		h.Destroy()
-		d.cfh = d.cfh[:len(d.cfh)-1]
-		glog.Infof("rocksdb: dropped obsolete column %s", name)
-	}
-	return nil
-}
-
-// migrateToVersion8 upgrades a v6 or v7 column; v8 changes no column format, it only drops obsolete columns.
-func (d *RocksDB) migrateToVersion8(sc, nc *common.InternalStateColumn) error {
-	if sc.Version == 6 {
-		return d.migrateVersion6To7(sc, nc)
+		d.cfh = slices.Delete(d.cfh, i, i+1)
+		glog.Info("rocksdb: v8 migration dropped addressAliases column family")
+		break
 	}
 	return nil
 }
@@ -2430,9 +2419,10 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 							return nil, err
 						}
 					} else if (sc[j].Version == 6 || sc[j].Version == 7) && dbVersion == 8 {
-						err := d.migrateToVersion8(&sc[j], &nc[i])
-						if err != nil {
-							return nil, err
+						if sc[j].Version == 6 {
+							if err := d.migrateVersion6To7(&sc[j], &nc[i]); err != nil {
+								return nil, err
+							}
 						}
 						upgradedToV8 = true
 					} else {
@@ -2448,7 +2438,7 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 		}
 	}
 	if upgradedToV8 {
-		if err := d.dropObsoleteColumns(); err != nil {
+		if err := d.migrateToVersion8(); err != nil {
 			return nil, err
 		}
 	}
