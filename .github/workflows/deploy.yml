@@ -56,6 +56,7 @@ permissions:
 concurrency:
   group: >-
     ${{ (github.event_name == 'workflow_run' &&
+    vars.BB_DEV_AUTO_DEPLOY_PAUSED != 'true' &&
     github.event.workflow_run.conclusion == 'success' &&
     github.event.workflow_run.event == 'push' &&
     github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -106,10 +107,12 @@ jobs:
     # A fork PR whose head branch is named master also fires workflow_run, so
     # accept only pushes to this repository. A rerun of Testing for a commit
     # that is no longer the master tip (github.sha here) must not roll dev
-    # back; rollbacks go through manual dispatch.
+    # back; rollbacks go through manual dispatch. BB_DEV_AUTO_DEPLOY_PAUSED=true
+    # holds auto-deploys, e.g. to keep a manual rollback in place.
     if: >-
       ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy') ||
       (github.event_name == 'workflow_run' &&
+      vars.BB_DEV_AUTO_DEPLOY_PAUSED != 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
