@@ -2384,18 +2384,18 @@ func (d *RocksDB) migrateVersion6To7(sc, nc *common.InternalStateColumn) error {
 	return nil
 }
 
-// migrateToVersion8 drops addressAliases after all column versions have been checked.
-func (d *RocksDB) migrateToVersion8() error {
+// ensureV8Schema drops the addressAliases column family, obsolete since v8, if the database still has it.
+func (d *RocksDB) ensureV8Schema() error {
 	for i, h := range d.cfh {
 		if h.Name() != cfAddressAliasesName {
 			continue
 		}
 		if err := d.db.DropColumnFamily(h); err != nil {
-			return errors.Annotate(err, "v8 migration: drop addressAliases column family")
+			return errors.Annotate(err, "drop addressAliases column family")
 		}
 		h.Destroy()
 		d.cfh = slices.Delete(d.cfh, i, i+1)
-		glog.Info("rocksdb: v8 migration dropped addressAliases column family")
+		glog.Info("rocksdb: dropped obsolete addressAliases column family")
 		break
 	}
 	return nil
@@ -2405,7 +2405,9 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 	// make sure that column stats match the columns
 	sc := is.DbColumns
 	nc := make([]common.InternalStateColumn, len(cfNames))
-	upgradedToV8 := false
+	if err := d.ensureV8Schema(); err != nil {
+		return nil, err
+	}
 	for i := 0; i < len(nc); i++ {
 		nc[i].Name = cfNames[i]
 		nc[i].Version = dbVersion
@@ -2418,14 +2420,12 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 						if err != nil {
 							return nil, err
 						}
-					} else if (sc[j].Version == 6 || sc[j].Version == 7) && dbVersion == 8 {
-						if sc[j].Version == 6 {
-							if err := d.migrateVersion6To7(&sc[j], &nc[i]); err != nil {
-								return nil, err
-							}
+					} else if sc[j].Version == 6 && dbVersion == 8 {
+						if err := d.migrateVersion6To7(&sc[j], &nc[i]); err != nil {
+							return nil, err
 						}
-						upgradedToV8 = true
-					} else {
+					} else if sc[j].Version != 7 || dbVersion != 8 {
+						// v7 to v8 changes no column format
 						return nil, errors.Errorf("DB version %v of column '%v' does not match the required version %v. DB is not compatible.", sc[j].Version, sc[j].Name, dbVersion)
 					}
 				}
@@ -2435,11 +2435,6 @@ func (d *RocksDB) checkColumns(is *common.InternalState) ([]common.InternalState
 				nc[i].Updated = sc[j].Updated
 				break
 			}
-		}
-	}
-	if upgradedToV8 {
-		if err := d.migrateToVersion8(); err != nil {
-			return nil, err
 		}
 	}
 	return nc, nil
