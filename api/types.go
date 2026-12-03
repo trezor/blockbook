@@ -599,9 +599,24 @@ type BlockRaw struct {
 	Hex string `json:"hex" ts_doc:"Hex-encoded block data."`
 }
 
+// RawTxBatchRequest identifies raw UTXO transactions to read in order.
+type RawTxBatchRequest struct {
+	Txids []string `json:"txids"`
+}
+
+type RawTx struct {
+	Txid string `json:"txid"`
+	Hex  string `json:"hex"`
+}
+
+type RawTxBatchResponse struct {
+	Transactions []RawTx `json:"transactions"`
+}
+
 // BlockbookInfo contains information about the running blockbook instance
 type BlockbookInfo struct {
 	Coin                         string                       `json:"coin" ts_doc:"Coin name, e.g. 'Bitcoin'."`
+	RawTxBatch                   bool                         `json:"rawTxBatch,omitempty" ts_doc:"Supports POST /api/v2/rawtxs for bounded raw transaction reads."`
 	Network                      string                       `json:"network" ts_doc:"Network shortcut, e.g. 'BTC'."`
 	Host                         string                       `json:"host" ts_doc:"Hostname of the blockbook instance, e.g. 'backend5'."`
 	Version                      string                       `json:"version" ts_doc:"Running blockbook version, e.g. '0.4.0'."`

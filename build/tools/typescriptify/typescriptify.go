@@ -42,6 +42,8 @@ var apiTypes = []interface{}{
 	// API - REST and Websocket
 	api.APIError{},
 	api.Tx{},
+	api.RawTxBatchRequest{},
+	api.RawTxBatchResponse{},
 	api.FeeStats{},
 	api.Address{},
 	api.ContractInfoResult{},

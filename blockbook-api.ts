@@ -266,6 +266,16 @@ export interface Tx {
     /** Aliases for addresses involved in this transaction. */
     addressAliases?: {[key: string]: AddressAlias};
 }
+export interface RawTxBatchRequest {
+    txids: string[];
+}
+export interface RawTx {
+    txid: string;
+    hex: string;
+}
+export interface RawTxBatchResponse {
+    transactions: RawTx[];
+}
 export interface FeeStats {
     /** Number of transactions in the given block. */
     txCount: number;
@@ -602,6 +612,8 @@ export interface InternalStateColumn {
 export interface BlockbookInfo {
     /** Coin name, e.g. 'Bitcoin'. */
     coin: string;
+    /** Supports POST /api/v2/rawtxs for bounded raw transaction reads. */
+    rawTxBatch?: boolean;
     /** Network shortcut, e.g. 'BTC'. */
     network: string;
     /** Hostname of the blockbook instance, e.g. 'backend5'. */
