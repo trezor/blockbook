@@ -66,6 +66,9 @@ Inputs:
 
 In `mode=build`, selected coins are grouped by runner so one build job can build multiple
 `deb-blockbook-<coin>` targets in a single invocation on the same self-hosted machine.
+In `mode=deploy`, each host compiles and unit-tests the Blockbook binary once per commit. The first coin job
+stores it in `~/.cache/blockbook-binaries` (`BB_BINARY_CACHE`) and later coin jobs on that host only package it.
+Entries unused for 7 days are removed. `mode=build` does not use the cache.
 Deploy and test-related workflow steps use `BB_BUILD_ENV=dev`, so a deployed instance and the integration/e2e
 suites both get the dev `additional_params` overrides.
 Generated dev Blockbook services start with pprof enabled on `:<blockbook_internal + 20000>`, for example Ethereum
