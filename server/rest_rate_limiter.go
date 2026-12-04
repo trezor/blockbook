@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,8 +24,11 @@ const (
 	defaultRestUIRateWindow    = time.Minute
 	defaultRestUIBurst         = 20
 	defaultRestUIMaxConcurrent = 12
-	defaultRestUIStateTTL      = 10 * time.Minute
-	defaultRestUIBlockDuration = 0
+	// Per-client limits cannot bound a crawl spread over many IPs; the total
+	// cap keeps public HTTP work from starving block sync and WebSocket clients.
+	defaultRestUIMaxTotalConcurrentPerCPU = 2
+	defaultRestUIStateTTL                 = 10 * time.Minute
+	defaultRestUIBlockDuration            = 0
 
 	restUILimiterCleanupInterval = time.Minute
 	restUIBreachWindow           = 10 * time.Minute
@@ -45,19 +49,21 @@ const (
 	restUIRejectRequestRate        = "request_rate"
 	restUIRejectConcurrentRequests = "concurrent_requests"
 	restUIRejectIPBlocked          = "ip_blocked"
+	restUIRejectServerBusy         = "server_busy"
 )
 
 type restUILimiterConfig struct {
-	rateLimit         int
-	rateWindow        time.Duration
-	burst             int
-	maxConcurrent     int
-	stateTTL          time.Duration
-	blockDuration     time.Duration
-	trustedProxies    []netip.Prefix
-	cloudflareCIDRs   []netip.Prefix
-	trustPseudoIPv6   bool
-	whitelistPrefixes []netip.Prefix
+	rateLimit          int
+	rateWindow         time.Duration
+	burst              int
+	maxConcurrent      int
+	maxTotalConcurrent int
+	stateTTL           time.Duration
+	blockDuration      time.Duration
+	trustedProxies     []netip.Prefix
+	cloudflareCIDRs    []netip.Prefix
+	trustPseudoIPv6    bool
+	whitelistPrefixes  []netip.Prefix
 }
 
 type restUIRateLimiter struct {
@@ -70,6 +76,9 @@ type restUIRateLimiter struct {
 	rateWindow         time.Duration
 	burst              int
 	maxConcurrent      int
+	maxTotalConcurrent int
+	totalActive        int
+	lastBusyLog        time.Time
 	stateTTL           time.Duration
 	blockDuration      time.Duration
 	trustedProxies     []netip.Prefix
@@ -113,7 +122,7 @@ func newRestUIRateLimiter(network string, metrics *common.Metrics) (*restUIRateL
 	if err != nil {
 		return nil, err
 	}
-	if cfg.rateLimit == 0 && cfg.maxConcurrent == 0 {
+	if cfg.rateLimit == 0 && cfg.maxConcurrent == 0 && cfg.maxTotalConcurrent == 0 {
 		glog.Info("REST/UI rate limiter disabled")
 		return nil, nil
 	}
@@ -124,6 +133,7 @@ func newRestUIRateLimiter(network string, metrics *common.Metrics) (*restUIRateL
 		rateWindow:         cfg.rateWindow,
 		burst:              cfg.burst,
 		maxConcurrent:      cfg.maxConcurrent,
+		maxTotalConcurrent: cfg.maxTotalConcurrent,
 		stateTTL:           cfg.stateTTL,
 		blockDuration:      cfg.blockDuration,
 		trustedProxies:     cfg.trustedProxies,
@@ -146,6 +156,11 @@ func newRestUIRateLimiter(network string, metrics *common.Metrics) (*restUIRateL
 	} else {
 		glog.Info("REST/UI per-client concurrency limit disabled")
 	}
+	if cfg.maxTotalConcurrent > 0 {
+		glog.Infof("REST/UI total concurrency limit: %d active requests", cfg.maxTotalConcurrent)
+	} else {
+		glog.Info("REST/UI total concurrency limit disabled")
+	}
 	if cfg.blockDuration > 0 {
 		glog.Infof("REST/UI temporary IP block enabled after repeated breaches: %s", cfg.blockDuration)
 		if len(cfg.cloudflareCIDRs) == 0 {
@@ -159,12 +174,13 @@ func newRestUIRateLimiter(network string, metrics *common.Metrics) (*restUIRateL
 func readRestUILimiterConfig(network string) (restUILimiterConfig, error) {
 	prefix := strings.ToUpper(network)
 	cfg := restUILimiterConfig{
-		rateLimit:     defaultRestUIRateLimit,
-		rateWindow:    defaultRestUIRateWindow,
-		burst:         defaultRestUIBurst,
-		maxConcurrent: defaultRestUIMaxConcurrent,
-		stateTTL:      defaultRestUIStateTTL,
-		blockDuration: defaultRestUIBlockDuration,
+		rateLimit:          defaultRestUIRateLimit,
+		rateWindow:         defaultRestUIRateWindow,
+		burst:              defaultRestUIBurst,
+		maxConcurrent:      defaultRestUIMaxConcurrent,
+		maxTotalConcurrent: defaultRestUIMaxTotalConcurrentPerCPU * runtime.GOMAXPROCS(0),
+		stateTTL:           defaultRestUIStateTTL,
+		blockDuration:      defaultRestUIBlockDuration,
 	}
 
 	var err error
@@ -181,6 +197,9 @@ func readRestUILimiterConfig(network string) (restUILimiterConfig, error) {
 		return cfg, fmt.Errorf("%s_REST_UI_BURST: invalid value %d (want a positive integer when REST request-rate limiting is enabled)", prefix, cfg.burst)
 	}
 	if cfg.maxConcurrent, err = parseNonNegativeIntEnv(prefix+"_REST_UI_MAX_CONCURRENT", cfg.maxConcurrent); err != nil {
+		return cfg, err
+	}
+	if cfg.maxTotalConcurrent, err = parseNonNegativeIntEnv(prefix+"_REST_UI_MAX_TOTAL_CONCURRENT", cfg.maxTotalConcurrent); err != nil {
 		return cfg, err
 	}
 	if cfg.stateTTL, err = parsePositiveDurationEnv(prefix+"_REST_UI_STATE_TTL", cfg.stateTTL); err != nil {
@@ -290,13 +309,22 @@ func (l *restUIRateLimiter) wrapPublic(next http.Handler, basePath string) http.
 		decision := l.accept(ipKey, bKey, blockable, time.Now())
 		if !decision.accepted {
 			l.observeRejection(decision.reason)
+			if decision.reason == restUIRejectServerBusy {
+				if decision.shouldLog {
+					glog.Warning("REST/UI requests rejected, total concurrency limit ", l.maxTotalConcurrent, " reached")
+				}
+				writeRestUIServerBusyResponse(w)
+				return
+			}
 			if decision.shouldLog {
 				glog.Warning("REST/UI request rejected, ", ipKey, ", ", decision.reason)
 			}
 			writeRestUIRateLimitResponse(w, decision.retryAfter)
 			return
 		}
-		if !decision.untracked {
+		if decision.untracked {
+			defer l.releaseUntracked()
+		} else {
 			// Wrap the release so time.Now() is evaluated when the handler
 			// finishes, not when the defer is registered.
 			defer func() { l.release(ipKey, time.Now()) }()
@@ -360,6 +388,10 @@ func (l *restUIRateLimiter) accept(ipKey, blockKey string, blockable bool, now t
 				glog.Warning("REST/UI rate limiter is tracking ", restUIMaxTrackedClients,
 					" client keys; admitting new keys unlimited until the map shrinks")
 			}
+			if l.totalBusyLocked() {
+				return l.serverBusyLocked(now)
+			}
+			l.totalActive++
 			return restUILimitDecision{accepted: true, untracked: true}
 		}
 		client = &restUIClientLimit{}
@@ -387,14 +419,44 @@ func (l *restUIRateLimiter) accept(ipKey, blockKey string, blockable bool, now t
 		}
 	}
 
+	// Checked last so an over-limit client still gets its own 429 and breach.
+	if l.totalBusyLocked() {
+		return l.serverBusyLocked(now)
+	}
+
 	client.active++
+	l.totalActive++
 	return restUILimitDecision{accepted: true}
+}
+
+func (l *restUIRateLimiter) totalBusyLocked() bool {
+	return l.maxTotalConcurrent > 0 && l.totalActive >= l.maxTotalConcurrent
+}
+
+func (l *restUIRateLimiter) serverBusyLocked(now time.Time) restUILimitDecision {
+	shouldLog := now.Sub(l.lastBusyLog) >= time.Minute
+	if shouldLog {
+		l.lastBusyLog = now
+	}
+	return restUILimitDecision{reason: restUIRejectServerBusy, shouldLog: shouldLog}
+}
+
+// releaseUntracked frees the total slot of a request admitted without per-key state.
+func (l *restUIRateLimiter) releaseUntracked() {
+	l.mux.Lock()
+	defer l.mux.Unlock()
+	if l.totalActive > 0 {
+		l.totalActive--
+	}
 }
 
 func (l *restUIRateLimiter) release(ipKey string, now time.Time) {
 	l.mux.Lock()
 	defer l.mux.Unlock()
 
+	if l.totalActive > 0 {
+		l.totalActive--
+	}
 	client := l.clients[ipKey]
 	if client == nil {
 		return
@@ -551,6 +613,16 @@ func (client *restUIClientLimit) shouldLogRejection(reason string, now time.Time
 		client.lastRejectLog = now
 	}
 	return shouldLog
+}
+
+func writeRestUIServerBusyResponse(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", getContentSecurityPolicy())
+	w.Header().Set("Retry-After", "1")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	if _, err := w.Write([]byte("{\"error\":\"server busy\"}\n")); err != nil {
+		glog.Warning("write REST/UI server-busy response: ", err)
+	}
 }
 
 func writeRestUIRateLimitResponse(w http.ResponseWriter, retryAfter time.Duration) {
