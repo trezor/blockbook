@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/linxGnu/grocksdb"
+	"github.com/trezor/blockbook/bchain/coins/eth"
 	"github.com/trezor/blockbook/common"
+	"github.com/trezor/blockbook/db"
 	"github.com/trezor/blockbook/fiat"
 )
 
@@ -234,6 +237,60 @@ func TestGetCurrentFiatRates_TokenWithoutTickerReturnsPublicError(t *testing.T) 
 	apiErr := requireAPIError(t, err, true)
 	if apiErr.Text != "No tickers found!" {
 		t.Fatalf("unexpected error text: got %q", apiErr.Text)
+	}
+}
+
+// currency missing from the current ticker -> not found, db history is the fallback only without a current ticker
+func TestGetCurrentFiatRates_DBFallbackOnlyWithoutCurrentTicker(t *testing.T) {
+	d, err := db.NewRocksDB(t.TempDir(), 100000, -1, eth.NewEthereumParser(1, true), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	wb := grocksdb.NewWriteBatch()
+	defer wb.Destroy()
+	stored := &common.CurrencyRatesTicker{
+		Timestamp: time.Unix(1700000000, 0).UTC(),
+		Rates:     map[string]float32{"usd": 1.01, "vef": 187.09},
+	}
+	if err := d.FiatRatesStoreTicker(wb, stored); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.WriteBatch(wb); err != nil {
+		t.Fatal(err)
+	}
+
+	var current *common.CurrencyRatesTicker
+	originalGetter := getCurrentTicker
+	defer func() {
+		getCurrentTicker = originalGetter
+	}()
+	getCurrentTicker = func(_ *fiat.FiatRates, vsCurrency string, token string) *common.CurrencyRatesTicker {
+		if current != nil && common.IsSuitableTicker(current, vsCurrency, token) {
+			return current
+		}
+		return nil
+	}
+	w := &Worker{db: d, fiatRates: &fiat.FiatRates{}}
+
+	got, err := w.GetCurrentFiatRates([]string{"vef"}, "")
+	if err != nil {
+		t.Fatalf("GetCurrentFiatRates without current ticker returned error: %v", err)
+	}
+	if want := map[string]float32{"vef": 187.09}; !reflect.DeepEqual(got.Rates, want) {
+		t.Fatalf("unexpected rates from db: got %v, want %v", got.Rates, want)
+	}
+
+	current = &common.CurrencyRatesTicker{
+		Timestamp: time.Unix(1700000300, 0),
+		Rates:     map[string]float32{"usd": 1.02},
+	}
+	for _, currency := range []string{"vef", "zzz"} {
+		_, err = w.GetCurrentFiatRates([]string{currency}, "")
+		apiErr := requireAPIError(t, err, true)
+		if apiErr.Text != "No tickers found!" {
+			t.Fatalf("%s: unexpected error text: got %q", currency, apiErr.Text)
+		}
 	}
 }
 
