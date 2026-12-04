@@ -37,7 +37,7 @@ Column families used only by **Bitcoin type** coins:
 
 Column families used only by **Ethereum type** coins:
 
-- addressContracts, internalData, contracts, functionSignatures, blockInternalDataErrors, addressAliases
+- addressContracts, internalData, contracts, functionSignatures, blockInternalDataErrors, addressAliases (unused)
 
 **Column families description:**
 

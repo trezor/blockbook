@@ -325,5 +325,3 @@ func (p *EthereumParser) ParseInputData(signatures *[]bchain.FourByteSignature, 
 	}
 	return &parsed
 }
-
-// ENS parsing lives in ens.go.
