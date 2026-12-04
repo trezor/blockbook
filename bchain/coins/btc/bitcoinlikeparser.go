@@ -523,26 +523,6 @@ func (p *BitcoinLikeParser) ParseXpub(xpub string) (*bchain.XpubDescriptor, erro
 
 }
 
-// DeriveAddressDescriptors derives address descriptors from given xpub for listed indexes
-func (p *BitcoinLikeParser) DeriveAddressDescriptors(descriptor *bchain.XpubDescriptor, change uint32, indexes []uint32) ([]bchain.AddressDescriptor, error) {
-	ad := make([]bchain.AddressDescriptor, len(indexes))
-	changeExtKey, err := descriptor.ExtKey.(*hdkeychain.ExtendedKey).Derive(change)
-	if err != nil {
-		return nil, err
-	}
-	for i, index := range indexes {
-		indexExtKey, err := changeExtKey.Derive(index)
-		if err != nil {
-			return nil, err
-		}
-		ad[i], err = p.addrDescFromExtKey(indexExtKey, descriptor)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return ad, nil
-}
-
 // DeriveAddressDescriptorsFromTo derives address descriptors from given xpub for addresses in index range
 func (p *BitcoinLikeParser) DeriveAddressDescriptorsFromTo(descriptor *bchain.XpubDescriptor, change uint32, fromIndex uint32, toIndex uint32) ([]bchain.AddressDescriptor, error) {
 	if toIndex <= fromIndex {

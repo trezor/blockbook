@@ -1345,15 +1345,6 @@ func (d *RocksDB) GetAddrDescBalance(addrDesc bchain.AddressDescriptor, detail A
 	return unpackAddrBalance(buf, d.chainParser.PackedTxidLen(), detail)
 }
 
-// GetAddressBalance returns address balance for an address or nil if address not found
-func (d *RocksDB) GetAddressBalance(address string, detail AddressBalanceDetail) (*AddrBalance, error) {
-	addrDesc, err := d.chainParser.GetAddrDescFromAddress(address)
-	if err != nil {
-		return nil, err
-	}
-	return d.GetAddrDescBalance(addrDesc, detail)
-}
-
 func (d *RocksDB) getTxAddresses(btxID []byte) (*TxAddresses, error) {
 	val, err := d.db.GetCF(d.ro, d.cfh[cfTxAddresses], btxID)
 	if err != nil {

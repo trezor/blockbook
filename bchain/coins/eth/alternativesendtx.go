@@ -488,19 +488,6 @@ func (p *AlternativeSendTxProvider) finishBackground(kind backgroundKind) {
 	}
 }
 
-// waitForRefreshes blocks until every background fetch-back has finished. For tests, which need a
-// deterministic cache state after a send; production never waits.
-func (p *AlternativeSendTxProvider) waitForRefreshes() {
-	p.backgroundMux.Lock()
-	defer p.backgroundMux.Unlock()
-	if p.backgroundIdle == nil {
-		p.backgroundIdle = sync.NewCond(&p.backgroundMux)
-	}
-	for p.backgroundCount+p.exposeCount > 0 {
-		p.backgroundIdle.Wait()
-	}
-}
-
 // probeSentTransaction asks the relay about a transaction the send path already cached from its signed
 // bytes, and writes nothing. Adopting the relay's body would buy nothing (the signed bytes carry it all)
 // and could serve its hash as the entry's identity, undoing the send path's own txid override. Evicting

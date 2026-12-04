@@ -93,14 +93,6 @@ func unpackStringSafe(buf []byte) (string, int, bool) {
 	return string(buf[l:so]), so, true
 }
 
-func (d *RocksDB) GetContractInfoForAddress(address string) (*bchain.ContractInfo, error) {
-	contract, err := d.chainParser.GetAddrDescFromAddress(address)
-	if err != nil || contract == nil {
-		return nil, err
-	}
-	return d.GetContractInfo(contract, "")
-}
-
 // GetContractInfo gets contract from cache or DB and possibly updates the standard from standardFromContext
 // it is hard to guess the standard of the contract using API, it is easier to set it the first time the contract is processed in a tx
 func (d *RocksDB) GetContractInfo(contract bchain.AddressDescriptor, standardFromContext bchain.TokenStandardName) (*bchain.ContractInfo, error) {

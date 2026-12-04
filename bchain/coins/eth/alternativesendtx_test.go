@@ -3243,3 +3243,16 @@ func TestMarkMissingAndClearMissingReportTransitions(t *testing.T) {
 		t.Fatal("markMissing opened a run on a stale snapshot")
 	}
 }
+
+// waitForRefreshes blocks until every background fetch-back has finished. For tests, which need a
+// deterministic cache state after a send; production never waits.
+func (p *AlternativeSendTxProvider) waitForRefreshes() {
+	p.backgroundMux.Lock()
+	defer p.backgroundMux.Unlock()
+	if p.backgroundIdle == nil {
+		p.backgroundIdle = sync.NewCond(&p.backgroundMux)
+	}
+	for p.backgroundCount+p.exposeCount > 0 {
+		p.backgroundIdle.Wait()
+	}
+}

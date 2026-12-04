@@ -36,27 +36,6 @@ func (s *Ids) sort() bool {
 	return sorted
 }
 
-func (s *Ids) search(id big.Int) int {
-	// attempt to find id using a binary search
-	return sort.Search(len(*s), func(i int) bool {
-		return (*s)[i].CmpAbs(&id) >= 0
-	})
-}
-
-// insert id in ascending order
-func (s *Ids) insert(id big.Int) {
-	i := s.search(id)
-	if i < len(*s) && (*s)[i].CmpAbs(&id) == 0 {
-		return
-	}
-	if i == len(*s) {
-		*s = append(*s, id)
-	} else {
-		*s = append((*s)[:i+1], (*s)[i:]...)
-		(*s)[i] = id
-	}
-}
-
 type MultiTokenValues []bchain.MultiTokenValue
 
 func (s *MultiTokenValues) sort() bool {
@@ -87,44 +66,6 @@ type AddrContracts struct {
 	NonContractTxs uint
 	InternalTxs    uint
 	Contracts      []AddrContract
-}
-
-// packAddrContracts packs AddrContracts into a byte buffer
-func packAddrContractsV6(acs *AddrContracts) []byte {
-	buf := make([]byte, 0, 128)
-	varBuf := make([]byte, maxPackedBigintBytes)
-	l := packVaruint(acs.TotalTxs, varBuf)
-	buf = append(buf, varBuf[:l]...)
-	l = packVaruint(acs.NonContractTxs, varBuf)
-	buf = append(buf, varBuf[:l]...)
-	l = packVaruint(acs.InternalTxs, varBuf)
-	buf = append(buf, varBuf[:l]...)
-	for _, ac := range acs.Contracts {
-		buf = append(buf, ac.Contract...)
-		l = packVaruint(uint(ac.Standard)+ac.Txs<<2, varBuf)
-		buf = append(buf, varBuf[:l]...)
-		if ac.Standard == bchain.FungibleToken {
-			l = packBigint(&ac.Value, varBuf)
-			buf = append(buf, varBuf[:l]...)
-		} else if ac.Standard == bchain.NonFungibleToken {
-			l = packVaruint(uint(len(ac.Ids)), varBuf)
-			buf = append(buf, varBuf[:l]...)
-			for i := range ac.Ids {
-				l = packBigint(&ac.Ids[i], varBuf)
-				buf = append(buf, varBuf[:l]...)
-			}
-		} else { // bchain.ERC1155
-			l = packVaruint(uint(len(ac.MultiTokenValues)), varBuf)
-			buf = append(buf, varBuf[:l]...)
-			for i := range ac.MultiTokenValues {
-				l = packBigint(&ac.MultiTokenValues[i].Id, varBuf)
-				buf = append(buf, varBuf[:l]...)
-				l = packBigint(&ac.MultiTokenValues[i].Value, varBuf)
-				buf = append(buf, varBuf[:l]...)
-			}
-		}
-	}
-	return buf
 }
 
 // packAddrContracts packs AddrContracts into a byte buffer
@@ -302,19 +243,6 @@ func unpackAddrContractsHeader(buf []byte, addrDesc bchain.AddressDescriptor) (*
 		NonContractTxs: counters[1],
 		InternalTxs:    counters[2],
 	}, nil
-}
-
-func (d *RocksDB) storeAddressContracts(wb *grocksdb.WriteBatch, acm map[string]*AddrContracts) error {
-	for addrDesc, acs := range acm {
-		// address with 0 contracts is removed from db - happens on disconnect
-		if acs == nil || (acs.NonContractTxs == 0 && acs.InternalTxs == 0 && len(acs.Contracts) == 0) {
-			wb.DeleteCF(d.cfh[cfAddressContracts], bchain.AddressDescriptor(addrDesc))
-		} else {
-			buf := packAddrContracts(acs)
-			wb.PutCF(d.cfh[cfAddressContracts], bchain.AddressDescriptor(addrDesc), buf)
-		}
-	}
-	return nil
 }
 
 // GetAddrDescContracts returns AddrContracts for given addrDesc, nil for an absent record.

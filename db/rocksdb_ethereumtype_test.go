@@ -65,15 +65,6 @@ func makeTestAddrDesc(seed int) bchain.AddressDescriptor {
 }
 
 func TestIdsInsertDoesNotDuplicate(t *testing.T) {
-	ids := Ids{*big.NewInt(1), *big.NewInt(2), *big.NewInt(3)}
-	for _, id := range []int64{1, 2, 3} {
-		ids.insert(*big.NewInt(id))
-	}
-	want := Ids{*big.NewInt(1), *big.NewInt(2), *big.NewInt(3)}
-	if !reflect.DeepEqual(ids, want) {
-		t.Fatalf("Ids = %v, want %v", ids, want)
-	}
-
 	unpacked := unpackedIds{
 		{Value: big.NewInt(1)},
 		{Value: big.NewInt(2)},
@@ -1826,9 +1817,7 @@ func Test_GetAddrDescContracts_HeaderOnly(t *testing.T) {
 	}
 	wb := grocksdb.NewWriteBatch()
 	defer wb.Destroy()
-	if err := d.storeAddressContracts(wb, map[string]*AddrContracts{string(addrDesc): stored}); err != nil {
-		t.Fatal(err)
-	}
+	wb.PutCF(d.cfh[cfAddressContracts], addrDesc, packAddrContracts(stored))
 	if err := d.WriteBatch(wb); err != nil {
 		t.Fatal(err)
 	}
@@ -2545,4 +2534,42 @@ func TestOpenDB_DropsObsoleteAddressAliases(t *testing.T) {
 			t.Fatalf("open %d: addressAliases still present: %v", i, listed)
 		}
 	}
+}
+
+// packAddrContracts packs AddrContracts into a byte buffer
+func packAddrContractsV6(acs *AddrContracts) []byte {
+	buf := make([]byte, 0, 128)
+	varBuf := make([]byte, maxPackedBigintBytes)
+	l := packVaruint(acs.TotalTxs, varBuf)
+	buf = append(buf, varBuf[:l]...)
+	l = packVaruint(acs.NonContractTxs, varBuf)
+	buf = append(buf, varBuf[:l]...)
+	l = packVaruint(acs.InternalTxs, varBuf)
+	buf = append(buf, varBuf[:l]...)
+	for _, ac := range acs.Contracts {
+		buf = append(buf, ac.Contract...)
+		l = packVaruint(uint(ac.Standard)+ac.Txs<<2, varBuf)
+		buf = append(buf, varBuf[:l]...)
+		if ac.Standard == bchain.FungibleToken {
+			l = packBigint(&ac.Value, varBuf)
+			buf = append(buf, varBuf[:l]...)
+		} else if ac.Standard == bchain.NonFungibleToken {
+			l = packVaruint(uint(len(ac.Ids)), varBuf)
+			buf = append(buf, varBuf[:l]...)
+			for i := range ac.Ids {
+				l = packBigint(&ac.Ids[i], varBuf)
+				buf = append(buf, varBuf[:l]...)
+			}
+		} else { // bchain.ERC1155
+			l = packVaruint(uint(len(ac.MultiTokenValues)), varBuf)
+			buf = append(buf, varBuf[:l]...)
+			for i := range ac.MultiTokenValues {
+				l = packBigint(&ac.MultiTokenValues[i].Id, varBuf)
+				buf = append(buf, varBuf[:l]...)
+				l = packBigint(&ac.MultiTokenValues[i].Value, varBuf)
+				buf = append(buf, varBuf[:l]...)
+			}
+		}
+	}
+	return buf
 }

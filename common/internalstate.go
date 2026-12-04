@@ -427,13 +427,6 @@ func (is *InternalState) GetBlockHeightOfTime(time uint32) uint32 {
 
 const avgBlockPeriodSample = 100
 
-// Avg100BlocksPeriod returns average period of the last 100 blocks in seconds
-func (is *InternalState) GetAvgBlockPeriod() uint32 {
-	is.mux.Lock()
-	defer is.mux.Unlock()
-	return is.AvgBlockPeriod
-}
-
 // GetAvgBlockPeriodSeconds returns the same observed average as GetAvgBlockPeriod but in
 // fractional seconds. 0 means "not yet computed" - fewer than avgBlockPeriodSample+2
 // block times are loaded, which is the case early in an initial build or reindex.

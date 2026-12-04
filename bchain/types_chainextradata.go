@@ -22,16 +22,6 @@ var ChainExtraPayloads = []ChainExtraPayload{
 	{Type: ChainExtraPayloadTypeTron, Tx: TronChainExtraData{}, Account: TronAccountExtraData{}},
 }
 
-// ChainExtraPayloadByType returns the registry entry for the payloadType, if any.
-func ChainExtraPayloadByType(t ChainExtraPayloadType) (ChainExtraPayload, bool) {
-	for _, p := range ChainExtraPayloads {
-		if p.Type == t {
-			return p, true
-		}
-	}
-	return ChainExtraPayload{}, false
-}
-
 // ChainExtraPayloadWrapper is implemented by the API structs whose Payload carries one of the
 // registered structs; the method picks that wrapper's struct out of a registry entry so the
 // generated client types can be derived without naming the wrappers anywhere else.

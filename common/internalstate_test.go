@@ -247,8 +247,8 @@ func TestComputeAvgBlockPeriodSubSecond(t *testing.T) {
 	}
 	is.SetBlockTimes(times)
 
-	if got := is.GetAvgBlockPeriod(); got != 0 {
-		t.Errorf("GetAvgBlockPeriod() = %d, want 0 (integer form truncates)", got)
+	if got := is.AvgBlockPeriod; got != 0 {
+		t.Errorf("AvgBlockPeriod = %d, want 0 (integer form truncates)", got)
 	}
 	got := is.GetAvgBlockPeriodSeconds()
 	if got < 0.2 || got > 0.3 {
@@ -281,7 +281,7 @@ func TestComputeAvgBlockPeriodDividesByRealIntervalCount(t *testing.T) {
 	if got := is.GetAvgBlockPeriodSeconds(); got != 3 {
 		t.Errorf("GetAvgBlockPeriodSeconds() = %v, want exactly 3", got)
 	}
-	if got := is.GetAvgBlockPeriod(); got != 3 {
-		t.Errorf("GetAvgBlockPeriod() = %d, want 3 (3.03 truncated)", got)
+	if got := is.AvgBlockPeriod; got != 3 {
+		t.Errorf("AvgBlockPeriod = %d, want 3 (3.03 truncated)", got)
 	}
 }

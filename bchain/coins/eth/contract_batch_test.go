@@ -205,10 +205,10 @@ func TestErc20BalancesBatchSuccess(t *testing.T) {
 		RPC:     mock,
 		Timeout: time.Second,
 	}
-	balances, err := rpcClient.erc20BalancesBatch(mock, callData, []bchain.AddressDescriptor{
+	balances, err := rpcClient.erc20BalancesBatchAtBlock(mock, callData, []bchain.AddressDescriptor{
 		bchain.AddressDescriptor(contractA.Bytes()),
 		bchain.AddressDescriptor(contractB.Bytes()),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -253,10 +253,10 @@ func TestErc20BalancesBatchFallback(t *testing.T) {
 		RPC:     mock,
 		Timeout: time.Second,
 	}
-	balances, err := rpcClient.erc20BalancesBatch(mock, callData, []bchain.AddressDescriptor{
+	balances, err := rpcClient.erc20BalancesBatchAtBlock(mock, callData, []bchain.AddressDescriptor{
 		bchain.AddressDescriptor(contractA.Bytes()),
 		bchain.AddressDescriptor(contractB.Bytes()),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -295,10 +295,10 @@ func TestErc20BalancesBatchWholeBatchRPCError(t *testing.T) {
 		RPC:     mock,
 		Timeout: time.Second,
 	}
-	balances, err := rpcClient.erc20BalancesBatch(mock, callData, []bchain.AddressDescriptor{
+	balances, err := rpcClient.erc20BalancesBatchAtBlock(mock, callData, []bchain.AddressDescriptor{
 		bchain.AddressDescriptor(contractA.Bytes()),
 		bchain.AddressDescriptor(contractB.Bytes()),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("expected nil error after fallback, got %v", err)
 	}
@@ -345,10 +345,10 @@ func TestErc20BalancesBatchWholeBatchRPCErrorPartialSingleFailure(t *testing.T) 
 		RPC:     mock,
 		Timeout: time.Second,
 	}
-	balances, err := rpcClient.erc20BalancesBatch(mock, callData, []bchain.AddressDescriptor{
+	balances, err := rpcClient.erc20BalancesBatchAtBlock(mock, callData, []bchain.AddressDescriptor{
 		bchain.AddressDescriptor(contractA.Bytes()),
 		bchain.AddressDescriptor(contractB.Bytes()),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("expected nil error after fallback, got %v", err)
 	}
@@ -380,10 +380,10 @@ func TestErc20BalancesBatchInvalidResult(t *testing.T) {
 		RPC:     mock,
 		Timeout: time.Second,
 	}
-	balances, err := rpcClient.erc20BalancesBatch(mock, callData, []bchain.AddressDescriptor{
+	balances, err := rpcClient.erc20BalancesBatchAtBlock(mock, callData, []bchain.AddressDescriptor{
 		bchain.AddressDescriptor(contractA.Bytes()),
 		bchain.AddressDescriptor(contractB.Bytes()),
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

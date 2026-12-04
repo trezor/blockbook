@@ -271,30 +271,6 @@ func (p *DecredParser) ParseXpub(xpub string) (*bchain.XpubDescriptor, error) {
 	return &descriptor, nil
 }
 
-// DeriveAddressDescriptors derives address descriptors from given xpub for
-// listed indexes
-func (p *DecredParser) DeriveAddressDescriptors(descriptor *bchain.XpubDescriptor, change uint32,
-	indexes []uint32) ([]bchain.AddressDescriptor, error) {
-
-	changeExtKey, err := descriptor.ExtKey.(*hdkeychain.ExtendedKey).Child(change)
-	if err != nil {
-		return nil, err
-	}
-
-	ad := make([]bchain.AddressDescriptor, len(indexes))
-	for i, index := range indexes {
-		indexExtKey, err := changeExtKey.Child(index)
-		if err != nil {
-			return nil, err
-		}
-		ad[i], err = p.addrDescFromExtKey(indexExtKey)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return ad, nil
-}
-
 // DeriveAddressDescriptorsFromTo derives address descriptors from given xpub for
 // addresses in index range
 func (p *DecredParser) DeriveAddressDescriptorsFromTo(descriptor *bchain.XpubDescriptor, change uint32,
