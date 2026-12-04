@@ -78,7 +78,7 @@ func RepairRocksDB(name string, resetInconsistent bool) error {
 	// MANIFEST is exactly what --repair must fix, so a failure here must not neuter the
 	// tool: disable drop-detection and continue. The DbState gate below remains the
 	// safety backstop.
-	beforeCFs, listErr := repairListColumnFamilies(name)
+	beforeCFs, listErr := listColumnFamilies(name)
 	if listErr != nil {
 		glog.Warningf("rocksdb: cannot list column families before repair, drop-detection disabled: %v", listErr)
 		beforeCFs = nil
@@ -96,7 +96,7 @@ func RepairRocksDB(name string, resetInconsistent bool) error {
 	glog.Infof("rocksdb: physical repair completed, took %v", time.Since(start))
 
 	// A repaired DB that cannot be listed genuinely failed.
-	afterCFs, err := repairListColumnFamilies(name)
+	afterCFs, err := listColumnFamilies(name)
 	if err != nil {
 		return errors.Annotatef(err, "listing column families after repair of %s", name)
 	}
@@ -224,12 +224,12 @@ func checkAndResetStateAfterRepair(name string, cfNames, dropped []string, reset
 	return nil
 }
 
-// repairListColumnFamilies lists the column families of the database at name, owning and
-// freeing its Options.
-func repairListColumnFamilies(name string) ([]string, error) {
+// listColumnFamilies returns the column families recorded in the MANIFEST of the database
+// at path without opening it. The Options it requires are C-allocated, so they are freed here.
+func listColumnFamilies(path string) ([]string, error) {
 	opts := grocksdb.NewDefaultOptions()
 	defer opts.Destroy()
-	return grocksdb.ListColumnFamilies(opts, name)
+	return grocksdb.ListColumnFamilies(opts, path)
 }
 
 // missingColumnFamilies returns the column families present in before but not in after.
