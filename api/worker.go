@@ -1631,7 +1631,7 @@ func (w *Worker) GetAddress(address string, page int, txsOnPage int, option Acco
 
 		ensRes, err := ensResolver.ResolveENS(address)
 		if err != nil {
-			glog.Errorf("ENS resolution failed for %s: %v", address, err)
+			glog.Infof("ENS resolution failed for %s: %v", address, err)
 			return nil, errors.New("ENS name not found")
 		}
 
@@ -2285,7 +2285,7 @@ func (w *Worker) getAddrDescUtxo(addrDesc bchain.AddressDescriptor, ba *db.AddrB
 				bchainTx, _, err := w.txCache.GetTransaction(txid)
 				// mempool transaction may fail
 				if err != nil {
-					glog.Error("GetTransaction in mempool ", txid, ": ", err)
+					glog.Warning("GetTransaction in mempool ", txid, ": ", err)
 				} else {
 					mc[i] = bchainTx
 					// get outputs spent by the mempool tx

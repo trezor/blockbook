@@ -293,7 +293,7 @@ func (l *restUIRateLimiter) wrapPublic(next http.Handler, basePath string) http.
 			if decision.shouldLog {
 				glog.Warning("REST/UI request rejected, ", ipKey, ", ", decision.reason)
 			}
-			writeRestUIRateLimitResponse(w, decision.retryAfter)
+			writeRestUIRateLimitResponse(w, r, decision.retryAfter)
 			return
 		}
 		if !decision.untracked {
@@ -553,7 +553,7 @@ func (client *restUIClientLimit) shouldLogRejection(reason string, now time.Time
 	return shouldLog
 }
 
-func writeRestUIRateLimitResponse(w http.ResponseWriter, retryAfter time.Duration) {
+func writeRestUIRateLimitResponse(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", getContentSecurityPolicy())
 	if retryAfter > 0 {
@@ -564,7 +564,7 @@ func writeRestUIRateLimitResponse(w http.ResponseWriter, retryAfter time.Duratio
 		w.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
 	}
 	w.WriteHeader(http.StatusTooManyRequests)
-	if _, err := w.Write([]byte("{\"error\":\"rate limit exceeded\"}\n")); err != nil {
+	if _, err := w.Write([]byte("{\"error\":\"rate limit exceeded\"}\n")); err != nil && !clientGone(r, err) {
 		glog.Warning("write REST/UI rate-limit response: ", err)
 	}
 }
