@@ -281,8 +281,6 @@ func TestFiatRatesFindTickersSparseTokenGaps(t *testing.T) {
 }
 
 func Test_packUnpackCurrencyRatesTicker(t *testing.T) {
-	type args struct {
-	}
 	tests := []struct {
 		name string
 		data common.CurrencyRatesTicker

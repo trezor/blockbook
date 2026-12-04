@@ -81,7 +81,7 @@ type infuraFeeProvider struct {
 }
 
 // NewInfuraFeesProvider initializes https://gas.api.infura.io provider
-func NewInfuraFeesProvider(chain bchain.BlockChain, params string, metrics *common.Metrics) (alternativeFeeProviderInterface, error) {
+func NewInfuraFeesProvider(params string, metrics *common.Metrics) (alternativeFeeProviderInterface, error) {
 	p := &infuraFeeProvider{alternativeFeeProvider: &alternativeFeeProvider{metrics: metrics, name: "infura"}}
 	err := json.Unmarshal([]byte(params), &p.params)
 	if err != nil {
@@ -95,7 +95,6 @@ func NewInfuraFeesProvider(chain bchain.BlockChain, params string, metrics *comm
 		return nil, errors.New("NewInfuraFeesProvider: missing INFURA_API_KEY env variable.")
 	}
 	p.params.URL = strings.Replace(p.params.URL, "${api_key}", p.apiKey, -1)
-	p.chain = chain
 	// Fees are fetched on demand: cached for periodSeconds, kept through
 	// throttling bursts for the configured stale window (defaults to 10 minutes).
 	p.ttl = time.Duration(p.params.PeriodSeconds) * time.Second

@@ -77,7 +77,6 @@ type PublicServer struct {
 	certFiles           string
 	websocket           *WebsocketServer
 	serveMux            *http.ServeMux
-	restLimiter         *restUIRateLimiter
 	https               *http.Server
 	db                  *db.RocksDB
 	txCache             *db.TxCache
@@ -141,7 +140,6 @@ func NewPublicServer(binding string, certFiles string, db *db.RocksDB, chain bch
 		binding:             binding,
 		certFiles:           certFiles,
 		serveMux:            serveMux,
-		restLimiter:         restLimiter,
 		https:               https,
 		api:                 api,
 		websocket:           websocket,
@@ -156,7 +154,6 @@ func NewPublicServer(binding string, certFiles string, db *db.RocksDB, chain bch
 		fiatRates:           fiatRates,
 		useSatsAmountFormat: chain.GetChainParser().GetChainType() == bchain.ChainBitcoinType && chain.GetChainParser().AmountDecimals() == 8,
 	}
-	s.htmlTemplates.newTemplateData = s.newTemplateData
 	s.htmlTemplates.newTemplateDataWithError = s.newTemplateDataWithError
 	s.htmlTemplates.parseTemplates = s.parseTemplates
 	s.htmlTemplates.postHtmlTemplateHandler = s.postHtmlTemplateHandler
@@ -268,17 +265,6 @@ func (s *PublicServer) ConnectFullPublicInterface() {
 	// websocket interface
 	serveMux.Handle(path+"websocket", s.websocket.GetHandler())
 	s.isFullInterface = true
-}
-
-// IsFullInterface reports whether full public functionality is already enabled.
-func (s *PublicServer) IsFullInterface() bool {
-	return s.isFullInterface
-}
-
-// Close closes the server
-func (s *PublicServer) Close() error {
-	glog.Infof("public server: closing")
-	return s.https.Close()
 }
 
 // Shutdown shuts down the server. http.Server.Shutdown does not drain
@@ -443,7 +429,6 @@ func getFunctionName(i interface{}) string {
 
 func (s *PublicServer) newTemplateData(r *http.Request) *TemplateData {
 	t := &TemplateData{
-		CoinName:              s.is.Coin,
 		CoinShortcut:          s.is.CoinShortcut,
 		CoinLabel:             s.is.CoinLabel,
 		ChainType:             s.chainParser.GetChainType(),
@@ -526,7 +511,6 @@ const (
 
 // TemplateData is used to transfer data to the templates
 type TemplateData struct {
-	CoinName                 string
 	CoinShortcut             string
 	CoinLabel                string
 	InternalExplorer         bool
@@ -644,7 +628,6 @@ func (s *PublicServer) parseTemplates() []*template.Template {
 		"summaryValuesSpan":        s.summaryValuesSpan,
 		"addressAlias":             addressAlias,
 		"addressAliasSpan":         addressAliasSpan,
-		"formatAmount":             s.formatAmount,
 		"formatAmountWithDecimals": formatAmountWithDecimals,
 		"formatInt64":              formatInt64,
 		"formatInt":                formatInt,

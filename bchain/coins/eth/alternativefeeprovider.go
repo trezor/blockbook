@@ -46,7 +46,6 @@ type alternativeFeeProvider struct {
 	ttl               time.Duration
 	staleSyncDuration time.Duration
 	fetch             func() (*bchain.Eip1559Fees, error)
-	chain             bchain.BlockChain
 	mux               sync.Mutex
 	sf                singleflight.Group
 	metrics           *common.Metrics

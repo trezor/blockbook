@@ -31,7 +31,6 @@ type BitcoinLikeParser struct {
 	*bchain.BaseParser
 	Params                       *chaincfg.Params
 	OutputScriptToAddressesFunc  OutputScriptToAddressesFunc
-	XPubMagic                    uint32
 	XPubMagicSegwitP2sh          uint32
 	XPubMagicSegwitNative        uint32
 	Slip44                       uint32
@@ -48,7 +47,6 @@ func NewBitcoinLikeParser(params *chaincfg.Params, c *Configuration) *BitcoinLik
 			AddressAliases:       c.AddressAliases,
 		},
 		Params:                       params,
-		XPubMagic:                    c.XPubMagic,
 		XPubMagicSegwitP2sh:          c.XPubMagicSegwitP2sh,
 		XPubMagicSegwitNative:        c.XPubMagicSegwitNative,
 		Slip44:                       c.Slip44,
@@ -77,11 +75,6 @@ func (p *BitcoinLikeParser) GetAddrDescFromAddress(address string) (bchain.Addre
 // GetAddressesFromAddrDesc returns addresses for given address descriptor with flag if the addresses are searchable
 func (p *BitcoinLikeParser) GetAddressesFromAddrDesc(addrDesc bchain.AddressDescriptor) ([]string, bool, error) {
 	return p.OutputScriptToAddressesFunc(addrDesc)
-}
-
-// GetScriptFromAddrDesc returns output script for given address descriptor
-func (p *BitcoinLikeParser) GetScriptFromAddrDesc(addrDesc bchain.AddressDescriptor) ([]byte, error) {
-	return addrDesc, nil
 }
 
 // IsAddrDescIndexable returns true if AddressDescriptor should be added to index

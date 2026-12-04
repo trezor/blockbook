@@ -72,14 +72,6 @@ const (
 	defaultAlternativeMissingTxTimeout = 2 * time.Minute
 )
 
-// Ethereum address constants
-const (
-	// EthereumZeroAddress is the zero address (0x0000...0000) used to check for unset addresses
-	EthereumZeroAddress = "0x0000000000000000000000000000000000000000"
-	// EthereumAddressHexLength represents the length of an Ethereum address in hex characters (20 bytes * 2)
-	EthereumAddressHexLength = 40
-)
-
 // Configuration represents json config file
 type Configuration struct {
 	CoinName                          string `json:"coin_name"`
@@ -1023,12 +1015,12 @@ func (b *EthereumRPC) subscribe(name string, f func() (bchain.EVMClientSubscript
 func (b *EthereumRPC) initAlternativeFeeProvider() error {
 	var err error
 	if b.ChainConfig.AlternativeEstimateFee == "1inch" {
-		if b.alternativeFeeProvider, err = NewOneInchFeesProvider(b, b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
+		if b.alternativeFeeProvider, err = NewOneInchFeesProvider(b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
 			b.alternativeFeeProvider = nil
 			return err
 		}
 	} else if b.ChainConfig.AlternativeEstimateFee == "infura" {
-		if b.alternativeFeeProvider, err = NewInfuraFeesProvider(b, b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
+		if b.alternativeFeeProvider, err = NewInfuraFeesProvider(b.ChainConfig.AlternativeEstimateFeeParams, b.metrics); err != nil {
 			b.alternativeFeeProvider = nil
 			return err
 		}
@@ -1079,16 +1071,6 @@ func (b *EthereumRPC) Shutdown(ctx context.Context) error {
 	b.alternativeSendTxProvider.shutdown()
 	glog.Info("rpc: shutdown")
 	return nil
-}
-
-// GetCoinName returns coin name
-func (b *EthereumRPC) GetCoinName() string {
-	return b.ChainConfig.CoinName
-}
-
-// GetSubversion returns empty string, ethereum does not have subversion
-func (b *EthereumRPC) GetSubversion() string {
-	return ""
 }
 
 // GetChainInfo returns information about the connected backend
