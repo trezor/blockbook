@@ -116,7 +116,7 @@ metrics:
   rest_ui_rate_limit_rejections:
     name: blockbook_rest_ui_rate_limit_rejections
     type: counter_vec
-    help: Public HTTP requests (explorer UI and REST API) rejected by the per-IP limiter before handler work
+    help: Public HTTP requests (explorer UI and REST API) rejected by the per-IP limiter or the total concurrency cap before handler work
     labels: [reason]
   rest_ui_active_ips:
     name: blockbook_rest_ui_active_ips

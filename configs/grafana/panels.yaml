@@ -576,7 +576,7 @@ panels:
         legend: 'all replicas - {{action}}/min'
   rest_ui.rejections:
     title: Public HTTP rate-limit rejections per minute
-    description: 'Public HTTP requests (explorer UI pages and REST API, sharing one per-client budget) the per-IP limiter rejected before any handler work (HTTP 429), by reason: request_rate is over the per-client request budget (default 180/min, burst 40), concurrent_requests is more than the per-client in-flight cap (default 12), ip_blocked is a client on the temporary blocklist (only when block duration is enabled; off by default). Sustained non-zero values mean abuse is being actively throttled.'
+    description: 'Public HTTP requests (explorer UI pages and REST API, sharing one per-client budget) the per-IP limiter rejected before any handler work (HTTP 429), by reason: request_rate is over the per-client request budget (default 180/min, burst 40), concurrent_requests is more than the per-client in-flight cap (default 12), ip_blocked is a client on the temporary blocklist (only when block duration is enabled; off by default), server_busy is the total in-flight cap across all clients (HTTP 503, default 2 x GOMAXPROCS). Sustained non-zero values mean abuse is being actively throttled.'
     queries:
       by_reason:
         promql: sum(rate({{name:rest_ui_rate_limit_rejections}}{job="blockbook", coin="$coin"}[$__rate_interval])) by (instance, reason) * 60
