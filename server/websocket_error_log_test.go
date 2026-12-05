@@ -12,6 +12,36 @@ import (
 	"github.com/trezor/blockbook/common"
 )
 
+func TestWebsocketUnknownMethodRepliesWithError(t *testing.T) {
+	metrics, err := common.GetMetrics("WsUnknownMethod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &WebsocketServer{metrics: metrics, is: &common.InternalState{}}
+	c := &websocketChannel{id: 1, out: make(chan *WsRes, outChannelSize), alive: true}
+	s.onRequest(c, &WsReq{ID: "0", Method: "notAMethod"})
+
+	res := <-c.out
+	if res.ID != "0" {
+		t.Fatalf("response id = %q, want 0", res.ID)
+	}
+	e, ok := res.Data.(resultError)
+	if !ok {
+		t.Fatalf("expected an error response, got %T", res.Data)
+	}
+	if e.Error.Message != "unknown method" {
+		t.Fatalf("error message = %q, want %q", e.Error.Message, "unknown method")
+	}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"id":"0","data":{"error":{"message":"unknown method"}}}`
+	if string(b) != want {
+		t.Fatalf("response = %s, want %s", b, want)
+	}
+}
+
 func TestWebsocketErrorLogIsBounded(t *testing.T) {
 	metrics, err := common.GetMetrics("WsErrorLog")
 	if err != nil {
