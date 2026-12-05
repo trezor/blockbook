@@ -322,7 +322,7 @@ type EthereumSpecific struct {
 
 // AddressAlias holds a specialized alias for an address
 type AddressAlias struct {
-	Type  string `ts_doc:"Type of alias, e.g., user-defined name or contract name."`
+	Type  string `ts_doc:"Type of alias; currently only Contract (the contract name)."`
 	Alias string `ts_doc:"Alias string for the address."`
 }
 
