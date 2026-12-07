@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,6 +127,89 @@ func TestRestUIRateLimiterConcurrentRequests(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("request after release status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+}
+
+func TestRestUIRateLimiterTotalConcurrentRequests(t *testing.T) {
+	limiter := newTestRestUIRateLimiter()
+	limiter.maxTotalConcurrent = 1
+	started := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	var calls atomic.Int32
+
+	// only the first request holds its slot, so a missing limit fails instead of hanging
+	handler := limiter.wrapPublic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}), "/")
+	serve := func(remoteAddr, target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.RemoteAddr = remoteAddr
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	go func() {
+		if rec := serve("192.0.2.2:12345", "http://example.com/tx/abc"); rec.Code != http.StatusNoContent {
+			t.Errorf("first request status = %d, want %d", rec.Code, http.StatusNoContent)
+		}
+		close(done)
+	}()
+	<-started
+
+	// a different client is refused while the only slot is taken
+	rec := serve("192.0.2.3:12345", "http://example.com/tx/abc")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("request over total limit status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
+	}
+	if got := rec.Header().Get("Retry-After"); got != "1" {
+		t.Fatalf("Retry-After = %q, want \"1\"", got)
+	}
+
+	close(release)
+	<-done
+	if limiter.totalActive != 0 {
+		t.Fatalf("totalActive after release = %d, want 0", limiter.totalActive)
+	}
+	if rec := serve("192.0.2.3:12345", "http://example.com/tx/abc"); rec.Code != http.StatusNoContent {
+		t.Fatalf("request after release status = %d, want %d", rec.Code, http.StatusNoContent)
+	}
+}
+
+func TestRestUIRateLimiterTotalConcurrentAccounting(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	limiter := newTestRestUIRateLimiter()
+	limiter.maxConcurrent = 1
+	limiter.maxTotalConcurrent = 2
+
+	if d := limiter.accept("192.0.2.2", "", false, now); !d.accepted {
+		t.Fatalf("first request rejected: %s", d.reason)
+	}
+	// the client's own limit wins over the total one
+	if d := limiter.accept("192.0.2.2", "", false, now); d.reason != restUIRejectConcurrentRequests {
+		t.Fatalf("reason = %q, want %q", d.reason, restUIRejectConcurrentRequests)
+	}
+	if d := limiter.accept("192.0.2.3", "", false, now); !d.accepted {
+		t.Fatalf("second client rejected: %s", d.reason)
+	}
+	d := limiter.accept("192.0.2.4", "", false, now)
+	if d.reason != restUIRejectServerBusy || !d.shouldLog {
+		t.Fatalf("decision = %+v, want a logged %q rejection", d, restUIRejectServerBusy)
+	}
+	if d := limiter.accept("192.0.2.5", "", false, now); d.reason != restUIRejectServerBusy || d.shouldLog {
+		t.Fatalf("decision = %+v, want an unlogged %q rejection", d, restUIRejectServerBusy)
+	}
+	if limiter.totalActive != 2 {
+		t.Fatalf("totalActive = %d, want 2", limiter.totalActive)
+	}
+	limiter.release("192.0.2.2", now)
+	if d := limiter.accept("192.0.2.4", "", false, now); !d.accepted {
+		t.Fatalf("request after release rejected: %s", d.reason)
 	}
 }
 
@@ -320,6 +404,9 @@ func TestReadRestUILimiterConfig(t *testing.T) {
 		if cfg.maxConcurrent != 12 {
 			t.Fatalf("default maxConcurrent = %d, want 12", cfg.maxConcurrent)
 		}
+		if want := 2 * runtime.GOMAXPROCS(0); cfg.maxTotalConcurrent != want {
+			t.Fatalf("default maxTotalConcurrent = %d, want %d", cfg.maxTotalConcurrent, want)
+		}
 		if cfg.rateWindow != time.Minute {
 			t.Fatalf("default rateWindow = %s, want 1m", cfg.rateWindow)
 		}
@@ -337,6 +424,7 @@ func TestReadRestUILimiterConfig(t *testing.T) {
 		t.Setenv(prefix+"_REST_UI_RATE_WINDOW", "30s")
 		t.Setenv(prefix+"_REST_UI_BURST", "55")
 		t.Setenv(prefix+"_REST_UI_MAX_CONCURRENT", "7")
+		t.Setenv(prefix+"_REST_UI_MAX_TOTAL_CONCURRENT", "33")
 		t.Setenv(prefix+"_REST_UI_STATE_TTL", "5m")
 		t.Setenv(prefix+"_REST_UI_BLOCK_DURATION", "1h")
 		cfg, err := readRestUILimiterConfig(prefix)
@@ -354,6 +442,9 @@ func TestReadRestUILimiterConfig(t *testing.T) {
 		}
 		if cfg.maxConcurrent != 7 {
 			t.Fatalf("maxConcurrent = %d, want 7", cfg.maxConcurrent)
+		}
+		if cfg.maxTotalConcurrent != 33 {
+			t.Fatalf("maxTotalConcurrent = %d, want 33", cfg.maxTotalConcurrent)
 		}
 		if cfg.stateTTL != 5*time.Minute {
 			t.Fatalf("stateTTL = %s, want 5m", cfg.stateTTL)
