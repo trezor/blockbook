@@ -31,6 +31,18 @@ The container holds no GitHub credentials, so the scripts that fetch the shared 
 `blockbook_profile.sh`) do not run there; use them on the host or leave them to CI. The Docker-based targets
 (`make build`, `make deb-*`, `make docker-image`) are also meant for the host; the container has no Docker access.
 
+**Personal setup.** The post-create step finishes by running *.devcontainer/post-create.local.sh* when it exists. The
+file is gitignored, so use it for your own shell, dotfiles or tools. It runs as the `vscode` user with passwordless
+`sudo`, and runs again on every rebuild. For example, to switch to fish:
+
+```bash
+sudo apt-get update && sudo apt-get install -y --no-install-recommends fish
+sudo chsh -s /usr/bin/fish "$(whoami)"
+```
+
+VS Code picks the terminal shell itself; set `terminal.integrated.defaultProfile.linux` to `fish` in your user
+settings as well. A dotfiles repository configured in VS Code, Codespaces or the `devcontainer` CLI works too.
+
 **JetBrains IDEs.** Open *.devcontainer/devcontainer.json* and pick *Create Dev Container and Mount Sources* from the
 gutter icon; the backend is preset to GoLand. The VS Code build-tag settings do not apply there, so set
 *Settings > Go > Build Tags* to `unittest,integration` once, otherwise GoLand does not index the tests.

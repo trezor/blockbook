@@ -17,3 +17,9 @@ go mod download
 npm ci --prefix tests/openapi --prefer-offline --no-audit --no-fund
 
 contrib/system-check.sh
+
+# Optional per-developer setup (shell, dotfiles, extra tools); the file is gitignored and runs last
+# so it sees the finished environment.
+if [[ -f .devcontainer/post-create.local.sh ]]; then
+    bash .devcontainer/post-create.local.sh
+fi
