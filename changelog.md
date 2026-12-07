@@ -144,7 +144,7 @@
 
 ### Removed
 
-- **Remove ENS reverse aliases and server-side name resolution** ([#1883](https://github.com/trezor/blockbook/pull/1883)): **breaking** – `addressAliases` no longer carries ENS names (contract names remain), and a name such as `vitalik.eth` passed as an address to the API or explorer search returns `400 Invalid address`. Clients must resolve names themselves, as Suite does. The `addressAliases` column is kept but no longer written or read.
+- **Remove ENS reverse aliases and server-side name resolution** ([#1883](https://github.com/trezor/blockbook/pull/1883)): **breaking** – `addressAliases` no longer carries ENS names (contract names remain), and a name such as `vitalik.eth` passed as an address to the API or explorer search returns `400 Invalid address`. Clients must resolve names themselves, as Suite does. The `addressAliases` column family is dropped by the dbVersion 8 migration ([#1944](https://github.com/trezor/blockbook/pull/1944)).
 - **Remove obsolete Socket.IO interface** ([#1487](https://github.com/trezor/blockbook/pull/1487)): drops the deprecated Socket.IO transport, no longer used by any client.
 
 ## Contributors
