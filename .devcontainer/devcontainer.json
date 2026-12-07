@@ -1,0 +1,69 @@
+// Dev Container for Blockbook development, see docs/build.md#dev-container.
+//
+// The image is the regular build environment (build/docker/bin/Dockerfile), so Go, RocksDB and
+// the cgo flags match what `make build` and CI use; the features only add developer tooling.
+{
+  "name": "Blockbook",
+  "build": {
+    "dockerfile": "../build/docker/bin/Dockerfile",
+    "context": "../build/docker/bin",
+    "args": {
+      // The Makefile takes the base image from the host OS, which on macOS is not Debian; pin it.
+      "BASE_IMAGE": "debian:13",
+      // RocksDB is compiled for the local CPU only; the image is never shipped anywhere.
+      "PORTABLE_ROCKSDB": "0",
+      "JEMALLOC": "1"
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "username": "vscode",
+      "installZsh": true,
+      "configureZshAsDefaultShell": true
+    },
+    // tests/openapi (make test-e2e); CI uses Node 22 as well.
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "workspaceFolder": "/workspaces/blockbook",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/blockbook,type=bind",
+  "mounts": [
+    // The cgo build of grocksdb is slow; keep the Go build cache across container rebuilds. It is
+    // outside ~/.cache because Docker would create that parent root-owned, and IDE backends write there.
+    "source=blockbook-devcontainer-gocache,target=/var/cache/go-build,type=volume",
+    // Claude Code login, settings and history survive rebuilds; CLAUDE_CONFIG_DIR keeps
+    // .claude.json in the volume too, otherwise first-launch setup repeats after every rebuild.
+    "source=blockbook-devcontainer-claude-${devcontainerId},target=/home/vscode/.claude,type=volume"
+  ],
+  "containerEnv": {
+    "GOCACHE": "/var/cache/go-build",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
+  "postCreateCommand": ".devcontainer/post-create.sh",
+  "customizations": {
+    // Build tags cannot be set from here for JetBrains IDEs, see docs/build.md#dev-container.
+    "jetbrains": {
+      "backend": "GoLand"
+    },
+    "vscode": {
+      "extensions": [
+        "golang.go",
+        "EditorConfig.EditorConfig",
+        "ms-python.python",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        // Unit and integration tests are behind build tags, without them gopls ignores them.
+        "go.buildTags": "unittest,integration",
+        "go.testTags": "unittest",
+        "gopls": {
+          "build.buildFlags": ["-tags=unittest,integration"]
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,41 @@ or Windows our build process is not prepared for it. But you can still build Blo
 The only dependency required to build Blockbook is Docker. You can see how to install Docker [here](https://docs.docker.com/install/linux/docker-ce/debian/).
 Manual build require additional dependencies that are described in appropriate section.
 
+## Dev Container
+
+The repository ships a [Dev Container](https://containers.dev) definition in *.devcontainer*. It works with VS Code
+(Dev Containers extension), JetBrains IDEs, GitHub Codespaces and the `devcontainer` CLI, and on any host that runs
+Docker, macOS included.
+
+The container image is the regular build environment from *build/docker/bin* (Debian 13), so Go, RocksDB and
+`CGO_CFLAGS`/`CGO_LDFLAGS` are the same as for `make build`. On top of it the container adds a non-root `vscode` user,
+Node.js 22, Python 3 with PyYAML and `jq`; the post-create step downloads the Go modules and installs the
+*tests/openapi* dependencies. The first build compiles RocksDB and takes several minutes.
+
+Inside the container the unit tests and the build run directly, without the Docker-based Makefile targets:
+
+```bash
+contrib/tests/run-unit-tests.sh
+go build -o build/blockbook .
+```
+
+The container holds no GitHub credentials, so the scripts that fetch the shared `BB_*` repository variables with `gh`
+(`contrib/tests/run-integration-tests.sh`, `contrib/scripts/blockbook_status.sh`, `backend_status.sh`,
+`blockbook_profile.sh`) do not run there; use them on the host or leave them to CI. The Docker-based targets
+(`make build`, `make deb-*`, `make docker-image`) are also meant for the host; the container has no Docker access.
+
+**JetBrains IDEs.** Open *.devcontainer/devcontainer.json* and pick *Create Dev Container and Mount Sources* from the
+gutter icon; the backend is preset to GoLand. The VS Code build-tag settings do not apply there, so set
+*Settings > Go > Build Tags* to `unittest,integration` once, otherwise GoLand does not index the tests.
+
+**Claude Code.** The container installs the `claude` CLI. Its login, settings and history live in a per-project named
+volume (`CLAUDE_CONFIG_DIR=/home/vscode/.claude`), so they survive rebuilds. Log in by running `claude` in the
+container terminal; when no browser opens, copy the login URL, sign in on the host and paste the code back. For the
+JetBrains plugin, install it on the container side (*Settings > Plugins (Host)*). The Claude Code sandbox does not
+work here: Docker's default seccomp profile does not allow the unprivileged user namespaces that bubblewrap needs. The
+container is the isolation boundary instead; it sees only the repository and the named volumes, and its network is
+not restricted.
+
 ## Build in Docker environment
 
 All build operations run in Docker container in order to keep build environment isolated. Makefile in root of repository
