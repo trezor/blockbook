@@ -1,6 +1,6 @@
 module github.com/trezor/blockbook
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/bsm/go-vlq v0.0.0-20150828105119-ec6e8d4f5f4e
