@@ -307,6 +307,58 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v2/rawtxs:
+    post:
+      tags: [Transactions]
+      operationId: getRawTxBatch
+      summary: Read up to 25 raw UTXO transactions.
+      description: |-
+        Available on Bitcoin-type chains with 32-byte transaction IDs when
+        the public API index advertises blockbook.rawTxBatch. Send 1–25
+        distinct lowercase transaction IDs per request. The server
+        reads transactions serially through its transaction cache and returns
+        every result in request order. It returns a single error for a missing
+        transaction or an oversized batch. Each batch uses one request from
+        the configured per-client REST/UI request budget.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RawTxBatchRequest"
+      responses:
+        "200":
+          description: Complete raw transactions in request order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RawTxBatchResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          description: Request body exceeds 4 KiB or combined raw hex exceeds the 2 MiB response budget (4 KiB reserved for JSON fields). Retry with fewer IDs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: The shared REST/UI limiter rejected the request.
+          headers:
+            Retry-After:
+              description: Seconds to wait when a retry delay is available.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example: { error: "rate limit exceeded" }
+        default:
+          $ref: "#/components/responses/Error"
+
   /api/v2/tx-specific/{txid}:
     get:
       tags: [Transactions]
@@ -2097,6 +2149,41 @@ components:
           type: string
         payload: {}
 
+    RawTxBatchRequest:
+      type: object
+      required: [txids]
+      properties:
+        txids:
+          type: array
+          minItems: 1
+          maxItems: 25
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+
+    RawTx:
+      type: object
+      required: [txid, hex]
+      properties:
+        txid:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        hex:
+          type: string
+          pattern: "^([0-9a-fA-F]{2})+$"
+
+    RawTxBatchResponse:
+      type: object
+      required: [transactions]
+      properties:
+        transactions:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items:
+            $ref: "#/components/schemas/RawTx"
+
     Tx:
       type: object
       required: [txid, vin, vout, blockHeight, confirmations, blockTime]
@@ -2582,6 +2669,9 @@ components:
       properties:
         coin:
           type: string
+        rawTxBatch:
+          type: boolean
+          description: Supports POST /api/v2/rawtxs for bounded raw transaction reads.
         network:
           type: string
         host:
