@@ -49,6 +49,20 @@ const defaultWsPendingRequestsLimit = 128
 // gets a mempool_filters_limit error instead of queueing further responses.
 const maxWebsocketMempoolFiltersResponses = 4
 const maxWebsocketActiveRequests = 2048
+
+// Unread response backlog above which further requests wait: per connection, and per client key
+// across its connections, so opening more connections does not multiply the allowance.
+const maxWebsocketQueuedBytes = 32 << 20
+const maxWebsocketQueuedBytesPerIP = 128 << 20
+
+// wsBacklog counts the unread response bytes of the connections sharing one client key.
+type wsBacklog struct {
+	mu    sync.Mutex
+	cond  *sync.Cond
+	bytes int64
+	conns int // guarded by WebsocketServer.backlogsMu
+}
+
 const maxWebsocketEstimateFeeBlocks = 32
 
 // maxPrivatePendingNonces bounds how many declared in-flight private nonces a getAccountInfo
@@ -105,6 +119,8 @@ type websocketChannel struct {
 	addrDescs                    []string // subscribed address descriptors as strings
 	getAddressInfoDescriptorsMux sync.Mutex
 	getAddressInfoDescriptors    map[string]struct{}
+	backlog                      *wsBacklog // shared with the client's other connections; nil disables the byte budgets
+	queuedBytes                  int64      // encoded response bytes queued but not yet written, guarded by backlog.mu
 }
 
 type addressDetails struct {
@@ -176,6 +192,8 @@ type WebsocketServer struct {
 	activeChannels map[*websocketChannel]struct{}
 	activeRequests int
 	requestWg      sync.WaitGroup
+	backlogsMu     sync.Mutex
+	backlogs       map[string]*wsBacklog // unread response bytes per client key
 	errorLogBudget errorLogBudget
 }
 
@@ -495,6 +513,7 @@ func (s *WebsocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	c.backlog = s.acquireBacklog(ipKey, whitelisted)
 	go s.inputLoop(c)
 	go s.outputLoop(c)
 	s.onConnect(c)
@@ -676,6 +695,89 @@ func (c *websocketChannel) releaseMempoolFiltersSlot() {
 	<-c.mempoolFiltersSlots
 }
 
+// acquireBacklog returns the backlog counter shared by the connections of ipKey; whitelisted clients get a private one.
+func (s *WebsocketServer) acquireBacklog(ipKey string, whitelisted bool) *wsBacklog {
+	if whitelisted {
+		b := &wsBacklog{}
+		b.cond = sync.NewCond(&b.mu)
+		return b
+	}
+	s.backlogsMu.Lock()
+	defer s.backlogsMu.Unlock()
+	b := s.backlogs[ipKey]
+	if b == nil {
+		b = &wsBacklog{}
+		b.cond = sync.NewCond(&b.mu)
+		if s.backlogs == nil {
+			s.backlogs = make(map[string]*wsBacklog)
+		}
+		s.backlogs[ipKey] = b
+	}
+	b.conns++
+	return b
+}
+
+func (s *WebsocketServer) releaseBacklog(ipKey string, b *wsBacklog) {
+	s.backlogsMu.Lock()
+	defer s.backlogsMu.Unlock()
+	if s.backlogs[ipKey] != b {
+		return
+	}
+	if b.conns--; b.conns <= 0 {
+		delete(s.backlogs, ipKey)
+	}
+}
+
+// holdWhileOverBudget stops reading requests while the client leaves too many response bytes unread;
+// a slow client waits instead of being refused, and a closed connection drains its queue and unblocks.
+func (c *websocketChannel) holdWhileOverBudget() {
+	b := c.backlog
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	for c.queuedBytes > maxWebsocketQueuedBytes || b.bytes > maxWebsocketQueuedBytesPerIP {
+		b.cond.Wait()
+	}
+	b.mu.Unlock()
+}
+
+// chargeResponse encodes res up front so the queue holds bytes of a known size, counted until written or dropped.
+func (c *websocketChannel) chargeResponse(res *WsRes) {
+	b := c.backlog
+	if b == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			res.encoded = nil // outputLoop reports the encoding failure as before
+		}
+	}()
+	enc, err := json.Marshal(res)
+	if err != nil {
+		return
+	}
+	// same bytes WriteJSON would send
+	res.encoded = append(enc, '\n')
+	res.Data = nil
+	n := int64(len(res.encoded))
+	b.mu.Lock()
+	c.queuedBytes += n
+	b.bytes += n
+	b.mu.Unlock()
+	release := res.release
+	res.release = func() {
+		b.mu.Lock()
+		c.queuedBytes -= n
+		b.bytes -= n
+		b.mu.Unlock()
+		b.cond.Broadcast()
+		if release != nil {
+			release()
+		}
+	}
+}
+
 // finalize releases any resources a response held, exactly once
 func (c *websocketChannel) finalize(res *WsRes) {
 	if res != nil && res.release != nil {
@@ -711,6 +813,7 @@ func (s *WebsocketServer) inputLoop(c *websocketChannel) {
 		}
 	}()
 	for {
+		c.holdWhileOverBudget()
 		t, d, tooLarge, err := readLimitedMessage(c.conn)
 		if err != nil {
 			s.closeChannel(c, "read_error")
@@ -785,7 +888,12 @@ func (s *WebsocketServer) outputLoop(c *websocketChannel) {
 	}()
 	for m := range c.out {
 		c.conn.SetWriteDeadline(time.Now().Add(defaultTimeout))
-		err := c.conn.WriteJSON(m)
+		var err error
+		if m.encoded != nil {
+			err = c.conn.WriteMessage(websocket.TextMessage, m.encoded)
+		} else {
+			err = c.conn.WriteJSON(m)
+		}
 		c.finalize(m)
 		if err != nil {
 			glog.Error("Error sending message to ", c.id, ", ", err)
@@ -800,6 +908,9 @@ func (s *WebsocketServer) onConnect(c *websocketChannel) {
 }
 
 func (s *WebsocketServer) onDisconnect(c *websocketChannel) {
+	if c.backlog != nil {
+		s.releaseBacklog(c.ipKey, c.backlog)
+	}
 	s.unsubscribeNewBlock(c)
 	s.unsubscribeNewTransaction(c)
 	s.unsubscribeAddresses(c)
@@ -1047,11 +1158,13 @@ func (s *WebsocketServer) onRequest(c *websocketChannel, req *WsReq) {
 		}
 		// nil data means no response
 		if data != nil {
-			c.DataOut(&WsRes{
+			res := &WsRes{
 				ID:      req.ID,
 				Data:    data,
 				release: release,
-			})
+			}
+			c.chargeResponse(res)
+			c.DataOut(res)
 			release = nil // ownership handed to the response
 		}
 		if release != nil {
