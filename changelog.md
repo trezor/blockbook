@@ -58,7 +58,7 @@
 
 ### Configuration and Deployment
 
-- **Dev Container**: `.devcontainer` built on the regular build environment image (Go, RocksDB, cgo flags as in `make build`) plus Node.js, Python tooling and the Claude Code CLI, so the build and unit tests run natively in VS Code, JetBrains IDEs (GoLand backend) or Codespaces. See `docs/build.md`.
+- **Dev Container**: `.devcontainer` following the Claude Code reference setup (non-root user, iptables egress allowlist, persistent Claude Code config) on top of the regular build environment image (Go, RocksDB, cgo flags as in `make build`), with Node.js and Python tooling, so the build and unit tests run natively in VS Code, JetBrains IDEs (GoLand backend) or the `devcontainer` CLI. See `docs/build.md`.
 - **Configurable backend RPC endpoints for builds/tests** ([#1392](https://github.com/trezor/blockbook/pull/1392)): adds per-coin `BB_RPC_URL_*` overrides for non-local backends, `BB_RPC_BIND_HOST_*`/`BB_RPC_ALLOW_IP_*` for safer network exposure, plus `rpc_url_ws_template` and `BB_RPC_URL_WS_*` overrides.
 - **Override Message Queue URL from environment variables** ([#1468](https://github.com/trezor/blockbook/pull/1468)): allows overriding the message queue connection URL via environment variables without modifying coin config.
 - **Configurable debouncedelay; increased defaults for Polygon and Arbitrum** ([#1475](https://github.com/trezor/blockbook/pull/1475)): makes the newHeads debounce delay configurable and increases defaults for Polygon and Arbitrum to tolerate frequent short reorgs; adds explicit `trace_timeout` for heavy `debug_traceBlockByHash` calls.

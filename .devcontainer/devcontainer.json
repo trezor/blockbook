@@ -1,49 +1,65 @@
 // Dev Container for Blockbook development, see docs/build.md#dev-container.
 //
-// The image is the regular build environment (build/docker/bin/Dockerfile), so Go, RocksDB and
-// the cgo flags match what `make build` and CI use; the features only add developer tooling.
+// Follows the "VS Code + Dev Container" Claude Code sandbox setup (Dockerfile, init-firewall.sh,
+// persistent volumes) with the Blockbook build environment as the base image.
 {
   "name": "Blockbook",
+  // The base image is the regular build environment, so Go, RocksDB and the cgo flags match
+  // `make build`. Docker's layer cache makes this a no-op after the first build. The Makefile takes
+  // BASE_IMAGE from the host OS, which on macOS is not Debian, so it is pinned; RocksDB is compiled
+  // for the local CPU only because the image is never shipped.
+  "initializeCommand": [
+    "docker", "build",
+    "--build-arg", "BASE_IMAGE=debian:13",
+    "--build-arg", "PORTABLE_ROCKSDB=0",
+    "--build-arg", "JEMALLOC=1",
+    "-t", "blockbook-devcontainer-base",
+    "build/docker/bin"
+  ],
   "build": {
-    "dockerfile": "../build/docker/bin/Dockerfile",
-    "context": "../build/docker/bin",
+    "dockerfile": "Dockerfile",
     "args": {
-      // The Makefile takes the base image from the host OS, which on macOS is not Debian; pin it.
-      "BASE_IMAGE": "debian:13",
-      // RocksDB is compiled for the local CPU only; the image is never shipped anywhere.
-      "PORTABLE_ROCKSDB": "0",
-      "JEMALLOC": "1"
+      "TZ": "${localEnv:TZ:UTC}",
+      "GIT_DELTA_VERSION": "0.18.2",
+      "ZSH_IN_DOCKER_VERSION": "1.2.0"
     }
   },
   "features": {
-    "ghcr.io/devcontainers/features/common-utils:2": {
-      "username": "vscode",
-      "installZsh": true,
-      "configureZshAsDefaultShell": true
-    },
     // tests/openapi (make test-e2e); CI uses Node 22 as well.
     "ghcr.io/devcontainers/features/node:1": {
       "version": "22"
     },
     "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
   },
-  "remoteUser": "vscode",
+  // Capabilities required by the iptables firewall.
+  "runArgs": [
+    "--cap-add=NET_ADMIN",
+    "--cap-add=NET_RAW"
+  ],
+  "remoteUser": "dev",
   "updateRemoteUserUID": true,
-  "workspaceFolder": "/workspaces/blockbook",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/blockbook,type=bind",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=delegated",
+  "workspaceFolder": "/workspace",
   "mounts": [
-    // The cgo build of grocksdb is slow; keep the Go build cache across container rebuilds. It is
-    // outside ~/.cache because Docker would create that parent root-owned, and IDE backends write there.
-    "source=blockbook-devcontainer-gocache,target=/var/cache/go-build,type=volume",
-    // Claude Code login, settings and history survive rebuilds; CLAUDE_CONFIG_DIR keeps
-    // .claude.json in the volume too, otherwise first-launch setup repeats after every rebuild.
-    "source=blockbook-devcontainer-claude-${devcontainerId},target=/home/vscode/.claude,type=volume"
+    "source=blockbook-devcontainer-history-${devcontainerId},target=/commandhistory,type=volume",
+    // Claude Code login, settings and history survive rebuilds; CLAUDE_CONFIG_DIR keeps .claude.json
+    // in the volume too, otherwise first-launch setup repeats after every rebuild.
+    "source=blockbook-devcontainer-claude-${devcontainerId},target=/home/dev/.claude,type=volume",
+    // The cgo build of grocksdb is slow; keep the Go build cache across rebuilds.
+    "source=blockbook-devcontainer-gocache-${devcontainerId},target=/var/cache/go-build,type=volume"
   ],
   "containerEnv": {
+    "NODE_OPTIONS": "--max-old-space-size=4096",
+    "CLAUDE_CONFIG_DIR": "/home/dev/.claude",
+    "POWERLEVEL9K_DISABLE_GITSTATUS": "true",
     "GOCACHE": "/var/cache/go-build",
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    // The firewall blocks toolchain downloads; the image's Go matches the go line in go.mod.
+    "GOTOOLCHAIN": "local"
   },
   "postCreateCommand": ".devcontainer/post-create.sh",
+  "postStartCommand": "sudo /usr/local/bin/blockbook-init-firewall.sh",
+  // Terminals and Claude Code open only once the firewall is up and setup sudo is gone.
+  "waitFor": "postStartCommand",
   "customizations": {
     // Build tags cannot be set from here for JetBrains IDEs, see docs/build.md#dev-container.
     "jetbrains": {
@@ -51,10 +67,12 @@
     },
     "vscode": {
       "extensions": [
+        "anthropic.claude-code",
         "golang.go",
         "EditorConfig.EditorConfig",
         "ms-python.python",
-        "redhat.vscode-yaml"
+        "redhat.vscode-yaml",
+        "eamodio.gitlens"
       ],
       "settings": {
         // Unit and integration tests are behind build tags, without them gopls ignores them.
@@ -62,6 +80,16 @@
         "go.testTags": "unittest",
         "gopls": {
           "build.buildFlags": ["-tags=unittest,integration"]
+        },
+        "terminal.integrated.defaultProfile.linux": "zsh",
+        "terminal.integrated.profiles.linux": {
+          "bash": {
+            "path": "bash",
+            "icon": "terminal-bash"
+          },
+          "zsh": {
+            "path": "zsh"
+          }
         }
       }
     }
