@@ -1,4 +1,4 @@
-{{define "txdetail"}}{{$cs := .CoinShortcut}}{{$addr := .AddrStr}}{{$tx := .Tx}}{{$data := .}}
+{{define "txdetail"}}{{$cs := .CoinShortcut}}{{$addr := .AddrStr}}{{$tx := .Tx}}{{$data := .}}{{$collapseThreshold := .TxIOCollapseThreshold}}
 <div class="tx-detail">
     <div class="row head">
         <div class="col-xs-7 col-md-8{{if eq $tx.EthereumSpecific.Status 0}} txerror{{end}}">
@@ -95,10 +95,15 @@
     {{end}}
     {{end}}
 
-    {{if tokenTransfersCount $tx .FungibleTokenName}}
+    {{$ftCount := tokenTransfersCount $tx .FungibleTokenName}}
+    {{if $ftCount}}
     <div class="row subhead">
         {{.FungibleTokenName}} Token Transfers
     </div>
+    {{if gt $ftCount $collapseThreshold}}
+    <button type="button" class="tx-io-toggle" data-bs-toggle="collapse" data-bs-target="#txtt-ft-{{$tx.Txid}}" aria-expanded="false" aria-controls="txtt-ft-{{$tx.Txid}}">{{$ftCount}} transfers</button>
+    <div id="txtt-ft-{{$tx.Txid}}" class="tx-tt collapse">
+    {{end}}
     {{range $tt := $tx.TokenTransfers}}
     {{if eq $tt.Standard $.FungibleTokenName}}
     <div class="row body">
@@ -121,12 +126,21 @@
     </div>
     {{end}}
     {{end}}
+    {{if gt $ftCount $collapseThreshold}}
+    <button type="button" class="tx-io-toggle" data-bs-toggle="collapse" data-bs-target="#txtt-ft-{{$tx.Txid}}" aria-expanded="false" aria-controls="txtt-ft-{{$tx.Txid}}">{{$ftCount}} transfers</button>
+    </div>
+    {{end}}
     {{end}}
 
-    {{if tokenTransfersCount $tx .NonFungibleTokenName}}
+    {{$nftCount := tokenTransfersCount $tx .NonFungibleTokenName}}
+    {{if $nftCount}}
     <div class="row subhead">
         {{.NonFungibleTokenName}} Token Transfers
     </div>
+    {{if gt $nftCount $collapseThreshold}}
+    <button type="button" class="tx-io-toggle" data-bs-toggle="collapse" data-bs-target="#txtt-nft-{{$tx.Txid}}" aria-expanded="false" aria-controls="txtt-nft-{{$tx.Txid}}">{{$nftCount}} transfers</button>
+    <div id="txtt-nft-{{$tx.Txid}}" class="tx-tt collapse">
+    {{end}}
     {{range $tt := $tx.TokenTransfers}}
     {{if eq $tt.Standard $.NonFungibleTokenName}}
     <div class="row body">
@@ -149,12 +163,21 @@
     </div>
     {{end}}
     {{end}}
+    {{if gt $nftCount $collapseThreshold}}
+    <button type="button" class="tx-io-toggle" data-bs-toggle="collapse" data-bs-target="#txtt-nft-{{$tx.Txid}}" aria-expanded="false" aria-controls="txtt-nft-{{$tx.Txid}}">{{$nftCount}} transfers</button>
+    </div>
+    {{end}}
     {{end}}
 
-    {{if tokenTransfersCount $tx .MultiTokenName}}
+    {{$mtCount := tokenTransfersCount $tx .MultiTokenName}}
+    {{if $mtCount}}
     <div class="row subhead">
         {{.MultiTokenName}} Token Transfers
     </div>
+    {{if gt $mtCount $collapseThreshold}}
+    <button type="button" class="tx-io-toggle" data-bs-toggle="collapse" data-bs-target="#txtt-mt-{{$tx.Txid}}" aria-expanded="false" aria-controls="txtt-mt-{{$tx.Txid}}">{{$mtCount}} transfers</button>
+    <div id="txtt-mt-{{$tx.Txid}}" class="tx-tt collapse">
+    {{end}}
     {{range $tt := $tx.TokenTransfers}}
     {{if eq $tt.Standard $.MultiTokenName}}
     <div class="row body">
@@ -180,6 +203,10 @@
         </div>
     </div>
     {{end}}
+    {{end}}
+    {{if gt $mtCount $collapseThreshold}}
+    <button type="button" class="tx-io-toggle" data-bs-toggle="collapse" data-bs-target="#txtt-mt-{{$tx.Txid}}" aria-expanded="false" aria-controls="txtt-mt-{{$tx.Txid}}">{{$mtCount}} transfers</button>
+    </div>
     {{end}}
     {{end}}
 
