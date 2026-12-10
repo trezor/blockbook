@@ -815,6 +815,57 @@ func TestRocksDB_Index_BitcoinType(t *testing.T) {
 
 }
 
+func TestRocksDB_ImmatureCoinbase_BitcoinType(t *testing.T) {
+	d := setupRocksDB(t, &testBitcoinParser{
+		BitcoinParser: btc.NewBitcoinParser(btc.GetChainParams("test"), &btc.Configuration{BlockAddressesToKeep: 3, MinimumCoinbaseConfirmations: 2}),
+	})
+	defer closeAndDestroyRocksDB(t, d)
+	addrA := addressToAddrDesc(dbtestdata.AddrA, d.chainParser)
+	check := func(step string, want *big.Int) {
+		t.Helper()
+		got, err := d.GetImmatureCoinbaseBalance(addrA)
+		if err != nil {
+			t.Fatal(step, err)
+		}
+		if got.Cmp(want) != 0 {
+			t.Fatalf("%s: immature %v, want %v", step, got, want)
+		}
+	}
+	block2 := dbtestdata.GetTestBitcoinTypeBlock2(d.chainParser)
+	for _, b := range []*bchain.Block{dbtestdata.GetTestBitcoinTypeBlock1(d.chainParser), block2} {
+		if err := d.ConnectBlock(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("connect", dbtestdata.SatB2T4AA)
+	d.invalidateImmatureCoinbase()
+	check("rebuild", dbtestdata.SatB2T4AA)
+	if err := d.DisconnectBlockRangeBitcoinType(225494, 225494); err != nil {
+		t.Fatal(err)
+	}
+	check("disconnect", dbtestdata.SatZero)
+	if err := d.ConnectBlock(block2); err != nil {
+		t.Fatal(err)
+	}
+	check("reconnect", dbtestdata.SatB2T4AA)
+	block3 := &bchain.Block{
+		BlockHeader: bchain.BlockHeader{Height: 225495, Hash: "00000000000000000000000000000000000000000000000000000000000c0b03"},
+		Txs: []bchain.Tx{{
+			Txid: "00000000000000000000000000000000000000000000000000000000000c0b31",
+			Vout: []bchain.Vout{{N: 0, ValueSat: *big.NewInt(1), ScriptPubKey: bchain.ScriptPubKey{Hex: dbtestdata.AddressToPubKeyHex(dbtestdata.Addr1, d.chainParser)}}},
+		}},
+	}
+	if err := d.ConnectBlock(block3); err != nil {
+		t.Fatal(err)
+	}
+	check("matured", dbtestdata.SatZero)
+	if n := len(d.immatureCoinbase.byAddr); n != 0 {
+		t.Fatalf("matured outputs kept in the index: %d addresses", n)
+	}
+	d.invalidateImmatureCoinbase()
+	check("rebuild after maturity", dbtestdata.SatZero)
+}
+
 func Test_BulkConnect_BitcoinType(t *testing.T) {
 	d := setupRocksDB(t, &testBitcoinParser{
 		BitcoinParser: bitcoinTestnetParser(),
@@ -2151,19 +2202,40 @@ func TestBcashColumnVersions(t *testing.T) {
 			columns, err := d.checkColumns(state)
 			require.NoError(t, err)
 			for _, column := range columns {
-				want := uint32(7)
+				want := uint32(dbVersion)
 				if coin == "BCH" && (column.Name == "addressBalance" || column.Name == "txAddresses") {
-					want = 8
+					want = bcashTokenColumnVersion
 				}
 				require.Equal(t, want, column.Version, column.Name)
 			}
-			state.DbColumns = []common.InternalStateColumn{{Name: "addressBalance", Version: 7}, {Name: "txAddresses", Version: 7}}
-			_, err = d.checkColumns(state)
-			if coin == "BCH" {
-				require.ErrorContains(t, err, "DB is not compatible")
-			} else {
-				require.NoError(t, err)
+			// token columns: only the token-aware version is accepted for BCH, both sides of it are rejected;
+			// other coins accept the format-neutral v7 to v8 upgrade and reject anything above dbVersion
+			for _, tc := range []struct {
+				version uint32
+				bchOK   bool
+				otherOK bool
+			}{
+				{dbVersion - 1, false, true},
+				{dbVersion, false, true},
+				{bcashTokenColumnVersion, true, false},
+				{bcashTokenColumnVersion + 1, false, false},
+			} {
+				state.DbColumns = []common.InternalStateColumn{{Name: "addressBalance", Version: tc.version}, {Name: "txAddresses", Version: tc.version}}
+				_, err = d.checkColumns(state)
+				ok := tc.otherOK
+				if coin == "BCH" {
+					ok = tc.bchOK
+				}
+				if ok {
+					require.NoError(t, err, "version %d", tc.version)
+				} else {
+					require.ErrorContains(t, err, "DB is not compatible", "version %d", tc.version)
+				}
 			}
+			// a BCH column without token data still takes the v7 to v8 upgrade
+			state.DbColumns = []common.InternalStateColumn{{Name: "blockFilter", Version: dbVersion - 1}}
+			_, err = d.checkColumns(state)
+			require.NoError(t, err)
 		})
 	}
 }

@@ -106,7 +106,7 @@ export interface BcashSpecific {
     tokenVouts?: (BcashToken | null)[];
 }
 export interface AddressAlias {
-    /** Type of alias, e.g., user-defined name or contract name. */
+    /** Type of alias; currently only Contract (the contract name). */
     Type: string;
     /** Alias string for the address. */
     Alias: string;
@@ -473,6 +473,8 @@ export interface Address {
     unconfirmedSending?: string;
     /** Unconfirmed incoming balance for this address. */
     unconfirmedReceiving?: string;
+    /** Part of the confirmed balance in coinbase outputs that cannot be spent yet. Bitcoin-like coins only. */
+    immatureBalance?: string;
     /** Number of transactions for this address (including confirmed). */
     txs: number;
     /** Historical total count of transactions, if known. */
