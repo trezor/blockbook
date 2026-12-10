@@ -108,8 +108,8 @@ func (s *htmlTemplates[TD]) jsonHandler(handler func(r *http.Request, apiVersion
 				w.WriteHeader(e.HTTPStatus)
 			}
 			err = json.NewEncoder(w).Encode(data)
-			if err != nil {
-				glog.Warning("json encode ", err)
+			if err != nil && !clientGone(r, err) {
+				glog.Warning(handlerName, " json encode ", err)
 			}
 			if s.metrics != nil {
 				s.metrics.ExplorerPendingRequests.With((common.Labels{"method": handlerName})).Dec()
@@ -171,8 +171,8 @@ func (s *htmlTemplates[TD]) htmlTemplateHandler(handler func(w http.ResponseWrit
 				if t == errorInternalTpl {
 					w.WriteHeader(http.StatusInternalServerError)
 				}
-				if err := s.templates[t].ExecuteTemplate(w, "base.html", data); err != nil {
-					glog.Error(err)
+				if err := s.templates[t].ExecuteTemplate(w, "base.html", data); err != nil && !clientGone(r, err) {
+					glog.Error(handlerName, " template error: ", err)
 				}
 			}
 			if s.metrics != nil {
