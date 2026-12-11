@@ -3,7 +3,7 @@ import re
 import unittest
 from pathlib import Path
 
-from deploy_plan import build_connectivity_regex, matchable_name
+from deploy_plan import apply_auto_deploy_skip, build_connectivity_regex, matchable_name
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +47,26 @@ class MatchableNameTest(unittest.TestCase):
                 name, seen, f"{key} and {seen.get(name)} both map to {name}"
             )
             seen[name] = key
+
+
+class AutoDeploySkipTest(unittest.TestCase):
+    KNOWN = {"bitcoin", "base_archive", "ethereum-classic"}
+
+    def test_empty_skip_keeps_everything(self) -> None:
+        self.assertEqual(
+            apply_auto_deploy_skip(["bitcoin", "base_archive"], "", self.KNOWN),
+            (["bitcoin", "base_archive"], [], []),
+        )
+
+    def test_skips_listed_coins_and_reports_unknown(self) -> None:
+        kept, skipped, unknown = apply_auto_deploy_skip(
+            ["bitcoin", "base_archive", "ethereum-classic"],
+            "Base_Archive, ethereum_classic typo",
+            self.KNOWN,
+        )
+        self.assertEqual(kept, ["bitcoin"])
+        self.assertEqual(skipped, ["base_archive", "ethereum-classic"])
+        self.assertEqual(unknown, ["typo"])
 
 
 class ConnectivityRegexTest(unittest.TestCase):
