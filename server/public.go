@@ -1764,7 +1764,7 @@ func (s *PublicServer) apiFeeStats(r *http.Request, apiVersion int) (interface{}
 	var err error
 	s.metrics.ExplorerViews.With(common.Labels{"action": "api-feestats"}).Inc()
 	if i := strings.LastIndexByte(r.URL.Path, '/'); i > 0 {
-		feeStats, err = s.api.GetFeeStats(r.URL.Path[i+1:])
+		feeStats, err = s.api.GetFeeStats(r.Context(), r.URL.Path[i+1:])
 	}
 	return feeStats, err
 }

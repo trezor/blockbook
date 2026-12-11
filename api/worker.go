@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -2412,7 +2413,7 @@ func (w *Worker) getBlockInfoFromBlockID(bid string) (*bchain.BlockInfo, error) 
 }
 
 // GetFeeStats returns statistics about block fees
-func (w *Worker) GetFeeStats(bid string) (*FeeStats, error) {
+func (w *Worker) GetFeeStats(ctx context.Context, bid string) (*FeeStats, error) {
 	// txSpecific extends Tx with an additional Size and Vsize info
 	type txSpecific struct {
 		*bchain.Tx
@@ -2428,12 +2429,20 @@ func (w *Worker) GetFeeStats(bid string) (*FeeStats, error) {
 		}
 		return nil, NewAPIError(fmt.Sprintf("Block not found, %v", err), true)
 	}
+	// the fees come from the index, so serve only blocks it contains
+	if hash, err := w.db.GetBlockHash(bi.Height); err != nil || hash != bi.Hash {
+		return nil, NewAPIError("Block not found", true)
+	}
 
 	feesPerKb := make([]int64, 0, len(bi.Txids))
 	totalFeesSat := big.NewInt(0)
 	averageFeePerKb := int64(0)
 
 	for _, txid := range bi.Txids {
+		// one backend call per tx; stop when the client is gone
+		if ctx.Err() != nil {
+			return nil, NewAPIError("Request canceled", true)
+		}
 		// Get a raw JSON with transaction details, including size, vsize, hex
 		txSpecificJSON, err := w.chain.GetTransactionSpecific(&bchain.Tx{Txid: txid})
 		if err != nil {
@@ -2464,6 +2473,10 @@ func (w *Worker) GetFeeStats(bid string) (*FeeStats, error) {
 		txAddresses, err := w.db.GetTxAddresses(txid)
 		if err != nil {
 			return nil, errors.Annotatef(err, "GetTxAddresses")
+		}
+		// a reorg can remove the block between the check above and this lookup
+		if txAddresses == nil {
+			return nil, NewAPIError("Block not found", true)
 		}
 
 		// Calculate total fees in Satoshis

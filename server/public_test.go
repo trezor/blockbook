@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -2027,6 +2028,68 @@ func Test_PublicServer_BitcoinType(t *testing.T) {
 
 	httpTestsBitcoinType(t, ts)
 	runWebsocketTests(t, ts, websocketTestsBitcoinType)
+}
+
+// feeStatsChain counts per-tx backend calls, can cancel after the first and can serve an unindexed block.
+type feeStatsChain struct {
+	bchain.BlockChain
+	calls     int
+	cancel    context.CancelFunc
+	unindexed *bchain.BlockInfo
+}
+
+func (c *feeStatsChain) GetBlockInfo(hash string) (*bchain.BlockInfo, error) {
+	if c.unindexed != nil && hash == c.unindexed.Hash {
+		return c.unindexed, nil
+	}
+	return c.BlockChain.GetBlockInfo(hash)
+}
+
+func (c *feeStatsChain) GetTransactionSpecific(tx *bchain.Tx) (json.RawMessage, error) {
+	c.calls++
+	if c.cancel != nil {
+		c.cancel()
+	}
+	if c.unindexed != nil {
+		return json.RawMessage(`{"vsize":100}`), nil
+	}
+	return c.BlockChain.GetTransactionSpecific(tx)
+}
+
+func Test_GetFeeStats_CanceledAndUnindexed(t *testing.T) {
+	parser, chain := setupChain(t)
+	s, dbpath := setupPublicHTTPServer(parser, chain, t, false)
+	defer closeAndDestroyPublicServer(t, s, dbpath)
+
+	getFeeStats := func(ctx context.Context, c bchain.BlockChain, bid string) error {
+		w, err := api.NewWorker(s.db, c, s.mempool, s.txCache, s.metrics, s.is, s.fiatRates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = w.GetFeeStats(ctx, bid)
+		return err
+	}
+
+	t.Run("canceled request stops after the current tx", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		c := &feeStatsChain{BlockChain: chain, cancel: cancel}
+		if err := getFeeStats(ctx, c, "225494"); err == nil || c.calls != 1 {
+			t.Errorf("got err %v after %d backend calls, want an error after 1", err, c.calls)
+		}
+	})
+
+	t.Run("block missing from the index is not found", func(t *testing.T) {
+		hash := strings.Repeat("ab", 32)
+		c := &feeStatsChain{BlockChain: chain, unindexed: &bchain.BlockInfo{
+			BlockHeader: bchain.BlockHeader{Hash: hash, Height: 225494},
+			Txids:       []string{strings.Repeat("cd", 32)},
+		}}
+		err := getFeeStats(context.Background(), c, hash)
+		if apiErr, ok := err.(*api.APIError); !ok || !apiErr.Public || c.calls != 0 {
+			t.Errorf("got err %v after %d backend calls, want a public error after 0", err, c.calls)
+		}
+	})
 }
 
 func Test_HTTPFiatRates_CrossEndpointConsistency_BitcoinType(t *testing.T) {
