@@ -2,7 +2,7 @@
 // environment it compiles in, so a local build and the CI build are the same.
 //
 //   docker buildx bake --load              # local image blockbook:local for this machine
-//   VERSION=0.6.0 docker buildx bake image # what .github/workflows/docker.yml runs per platform
+//   VERSION=0.6.0 docker buildx bake image # what .github/workflows/docker.yml builds (amd64 + arm64)
 
 // The build environment and the runtime image must use the same Debian release (glibc).
 variable "DEBIAN_RELEASE" {
@@ -31,8 +31,9 @@ target "build-env" {
 // Filled in by docker/metadata-action in CI with the registry tags and OCI labels.
 target "docker-metadata-action" {}
 
-target "image" {
-  inherits   = ["docker-metadata-action"]
+// Shared by the published and the local image; platforms are set only on "image", because a
+// local --load cannot hold a multi-platform image.
+target "_runtime" {
   context    = "."
   dockerfile = "build/docker/runtime/Dockerfile"
   contexts = {
@@ -45,8 +46,14 @@ target "image" {
   }
 }
 
+// The CI reusable workflow builds each of these platforms on its own native runner.
+target "image" {
+  inherits  = ["_runtime", "docker-metadata-action"]
+  platforms = ["linux/amd64", "linux/arm64"]
+}
+
 target "local" {
-  inherits = ["image"]
+  inherits = ["_runtime"]
   tags     = ["blockbook:local"]
 }
 

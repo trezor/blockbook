@@ -69,8 +69,6 @@ jobs:
       vars: |
         VERSION=${{ needs.prepare.outputs.version }}
         GITCOMMIT=${{ github.sha }}
-      set: |
-        image.platform=linux/amd64,linux/arm64
       meta-images: ghcr.io/${{ github.repository }}
       meta-tags: |
         type=semver,pattern={{version}}
