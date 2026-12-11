@@ -8,6 +8,63 @@ or Windows our build process is not prepared for it. But you can still build Blo
 The only dependency required to build Blockbook is Docker. You can see how to install Docker [here](https://docs.docker.com/install/linux/docker-ce/debian/).
 Manual build require additional dependencies that are described in appropriate section.
 
+## Dev Container
+
+The repository ships a [Dev Container](https://containers.dev) definition in *.devcontainer*. It works with VS Code
+(Dev Containers extension), JetBrains IDEs and the `devcontainer` CLI, on any host that runs Docker, macOS included. It
+follows the [Claude Code reference Dev Container](https://code.claude.com/docs/en/devcontainer): Claude Code runs
+inside it as a non-root user behind an egress firewall, so the container, not the host, is what an agent can reach.
+
+The base image is the regular build environment from *build/docker/bin* (Debian 13), built by `initializeCommand` as
+`blockbook-devcontainer-base`, so Go, RocksDB and `CGO_CFLAGS`/`CGO_LDFLAGS` are the same as for `make build`. The
+first build compiles RocksDB and takes several minutes; later ones reuse Docker's layer cache. On top of it the
+*.devcontainer/Dockerfile* adds the `dev` user with zsh, Python 3 with PyYAML, `jq`, `gh` and `git-delta`, and Dev
+Container features add Node.js 22 (with nvm) and the Claude Code CLI. The post-create step downloads the Go modules and installs the *tests/openapi* dependencies.
+Command history, the Go build cache and the Claude Code configuration live in per-project named volumes and survive
+rebuilds.
+
+Inside the container the unit tests and the build run directly, without the Docker-based Makefile targets:
+
+```bash
+contrib/tests/run-unit-tests.sh
+go build -o build/blockbook .
+```
+
+**Firewall.** On every start *.devcontainer/init-firewall.sh* (the `postStartCommand`, which the IDE waits for) rejects
+all outgoing traffic except DNS, SSH, the Docker host network, GitHub and the domains listed at the top of the script:
+the Anthropic API, the Go module proxy, npm and the VS Code and JetBrains download hosts. Domains are resolved when the
+container starts; to allow another one, add it to the list and rebuild. The Blockbook and backend instances are not on
+the list, and the container holds no GitHub credentials, so the scripts that use them
+(`contrib/tests/run-integration-tests.sh`, `contrib/scripts/blockbook_status.sh`, `backend_status.sh`,
+`blockbook_profile.sh`) stay on the host or in CI. The Docker-based targets (`make build`, `make deb-*`,
+`make docker-image`) are also meant for the host; the container has no Docker access.
+
+**sudo.** The `dev` user may run only the firewall script as root. Full passwordless `sudo` exists just for the
+post-create step and the personal hook below; the firewall script deletes it before it sets up the rules, so it is gone
+by the time a terminal or Claude Code opens, and returns only with a rebuild.
+
+**Personal setup.** The post-create step finishes by running *.devcontainer/post-create.local.sh* when it exists. The
+file is gitignored, so use it for your own shell, dotfiles or tools. It runs as `dev` before the firewall, so it
+still has `sudo` and unrestricted network, and it runs again on every rebuild. For example, to switch to fish:
+
+```bash
+sudo apt-get update && sudo apt-get install -y --no-install-recommends fish
+sudo chsh -s /usr/bin/fish "$(whoami)"
+```
+
+VS Code picks the terminal shell itself; set `terminal.integrated.defaultProfile.linux` to `fish` in your user
+settings as well.
+
+**JetBrains IDEs.** Open *.devcontainer/devcontainer.json* and pick *Create Dev Container and Mount Sources* from the
+gutter icon; the backend is preset to GoLand. The VS Code build-tag settings do not apply there, so set
+*Settings > Go > Build Tags* to `unittest,integration` once, otherwise GoLand does not index the tests.
+
+**Claude Code.** Log in by running `claude` in the container terminal; when no browser opens, copy the login URL, sign
+in on the host and paste the code back. In VS Code the Claude Code extension is installed in the container; for the
+JetBrains plugin, install it on the container side (*Settings > Plugins (Host)*). The Claude Code sandbox
+(bubblewrap) does not work under Docker's default seccomp profile; the container and its firewall take its place,
+which is what makes `--dangerously-skip-permissions` acceptable here and nowhere on the host.
+
 ## Build in Docker environment
 
 All build operations run in Docker container in order to keep build environment isolated. Makefile in root of repository
