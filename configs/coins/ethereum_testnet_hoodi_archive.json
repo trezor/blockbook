@@ -25,10 +25,10 @@
         "package_name": "backend-ethereum-testnet-hoodi-archive",
         "package_revision": "satoshilabs-1",
         "system_user": "ethereum",
-        "version": "3.8.2",
-        "binary_url": "https://github.com/erigontech/erigon/releases/download/v3.8.2/erigon_v3.8.2_linux_amd64.tar.gz",
+        "version": "3.8.3",
+        "binary_url": "https://github.com/erigontech/erigon/releases/download/v3.8.3/erigon_v3.8.3_linux_amd64.tar.gz",
         "verification_type": "sha256",
-        "verification_source": "34261bcbe83df8dbd0323bef87168d9e412b9bcee0fcd1fe642cebf63ed4d827",
+        "verification_source": "86281aa7b1f1829e46d2ee3244a74bf075c4978bc83c5e7621f93a0c59c1f704",
         "extract_command": "tar -C backend --strip-components=1 -xf",
         "exclude_files": [],
         "exec_command_template": "/bin/sh -c '{{.Env.BackendInstallPath}}/{{.Coin.Alias}}/erigon --chain hoodi --snap.keepblocks --db.size.limit 15TB --db.pagesize 16KB --prune.mode archive --externalcl --nat none --datadir {{.Env.BackendDataPath}}/{{.Coin.Alias}}/backend/erigon --port {{.Ports.BackendP2P}} --discovery.v4 --ws --ws.port {{.Ports.BackendRPC}} --http --http.port {{.Ports.BackendRPC}} --http.addr {{.Env.RPCBindHost}} --http.corsdomain \"*\" --http.vhosts \"*\" --http.api \"eth,net,web3,debug,txpool\" --rpc.logs.maxresults 200000 --authrpc.port {{.Ports.BackendAuthRpc}} --private.api.addr \"\" --torrent.port {{.Ports.BackendHttp}} --log.dir.path {{.Env.BackendDataPath}}/{{.Coin.Alias}}/backend --log.dir.prefix {{.Coin.Alias}}'",
@@ -42,8 +42,8 @@
         "client_config_file": "",
         "platforms": {
             "arm64": {
-                "binary_url": "https://github.com/erigontech/erigon/releases/download/v3.8.2/erigon_v3.8.2_linux_arm64.tar.gz",
-                "verification_source": "b1349650a5788cb6517bc5e97b7eff4122947aa9cac3985f58101dcb2a2fb20d"
+                "binary_url": "https://github.com/erigontech/erigon/releases/download/v3.8.3/erigon_v3.8.3_linux_arm64.tar.gz",
+                "verification_source": "4612333bbc2b97197ddc344049a98377e9c300dbf79726caf7dbccfa4575e275"
             }
         }
     },
