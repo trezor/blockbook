@@ -374,9 +374,15 @@ paths:
       tags: [Transactions]
       operationId: sendTransactionByGet
       summary: Broadcast a raw transaction using the path.
+      deprecated: true
       description: |-
-        Broadcasts hex-encoded raw transaction data. Prefer POST for large
-        payloads.
+        Deprecated: use `POST /api/v2/sendtx/` instead. Carrying the signed
+        transaction in the URL lets any cross-site page load trigger the
+        broadcast and leaks the hex into access logs and browser history.
+        Responses carry a `Deprecation` header (RFC 9745). The route will be
+        removed in a future release.
+
+        Broadcasts hex-encoded raw transaction data.
 
         Load estimate: High; validates and forwards to the backend, with cost
         growing with transaction size and backend mempool policy checks.
@@ -1085,7 +1091,12 @@ paths:
       tags: [Legacy]
       operationId: sendLegacyTransactionByGet
       summary: Legacy broadcast transaction using the path.
+      deprecated: true
       description: |-
+        Deprecated: use `POST /api/v1/sendtx/` instead, for the same reasons as
+        `GET /api/v2/sendtx/{hex}`. Responses carry a `Deprecation` header
+        (RFC 9745).
+
         Bitcore Insight-compatible V1 broadcast route for Bitcoin-type coins.
 
         Load estimate: High; validates and forwards to the backend, with cost
