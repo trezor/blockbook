@@ -353,6 +353,9 @@ jobs:
           BB_BUILD_ENV: dev
           OPENAPI_COINS: ${{ needs.prepare_deploy.outputs.test_coins_csv }}
           OPENAPI_JUNIT_PATH: ${{ github.workspace }}/tests/openapi/reports/junit.xml
+          # Dev fetches fiat rates from keyless CoinGecko and is rate-limited for hours,
+          # so allow 12h here; the 2h default would fail most runs.
+          BB_FIAT_MAX_AGE_SECONDS: "43200"
         run: contrib/tests/run-openapi-tests.sh
 
       # Upload even on failure: the runner writes the report before exiting non-zero, and a failed
