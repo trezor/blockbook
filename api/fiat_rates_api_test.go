@@ -237,6 +237,28 @@ func TestGetCurrentFiatRates_TokenWithoutTickerReturnsPublicError(t *testing.T) 
 	}
 }
 
+// currency missing from the current ticker -> not found without a db search (w.db is nil)
+func TestGetCurrentFiatRates_MissingCurrencySkipsDB(t *testing.T) {
+	w := &Worker{fiatRates: &fiat.FiatRates{}}
+	originalGetter := getCurrentTicker
+	defer func() {
+		getCurrentTicker = originalGetter
+	}()
+	current := &common.CurrencyRatesTicker{Rates: map[string]float32{"usd": 1.02}}
+	getCurrentTicker = func(_ *fiat.FiatRates, vsCurrency string, token string) *common.CurrencyRatesTicker {
+		if common.IsSuitableTicker(current, vsCurrency, token) {
+			return current
+		}
+		return nil
+	}
+
+	_, err := w.GetCurrentFiatRates([]string{"zzz"}, "")
+	apiErr := requireAPIError(t, err, true)
+	if apiErr.Text != "No tickers found!" {
+		t.Fatalf("unexpected error text: got %q", apiErr.Text)
+	}
+}
+
 func TestGetFiatRatesForTimestamps_EmptyInput(t *testing.T) {
 	w := &Worker{}
 	_, err := w.GetFiatRatesForTimestamps(nil, []string{"usd"}, "")

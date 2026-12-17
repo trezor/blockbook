@@ -300,10 +300,10 @@ func (b *TronRPC) SendRawTransaction(tx string, disableAlternativeRPC bool) (str
 	}
 	if !resp.Result {
 		if resp.Code != "" || resp.Message != "" {
-			glog.Errorf("tron broadcasthex rejected txid %s after %v: %s %s", strip0xPrefix(resp.TxID), duration, resp.Code, resp.Message)
+			glog.Warningf("tron broadcasthex rejected txid %s after %v: %s %s", strip0xPrefix(resp.TxID), duration, resp.Code, resp.Message)
 			return "", errors.Errorf("Tron broadcasthex failed: %s %s", resp.Code, resp.Message)
 		}
-		glog.Errorf("tron broadcasthex rejected txid %s after %v without a reason", strip0xPrefix(resp.TxID), duration)
+		glog.Warningf("tron broadcasthex rejected txid %s after %v without a reason", strip0xPrefix(resp.TxID), duration)
 		return "", errors.New("Tron broadcasthex failed")
 	}
 

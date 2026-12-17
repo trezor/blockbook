@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"html/template"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/golang/glog"
@@ -375,9 +378,14 @@ func serveStaticContent(w http.ResponseWriter, r *http.Request, filename string,
 	if r.Method == http.MethodHead {
 		return
 	}
-	if _, err := w.Write(body); err != nil {
+	if _, err := w.Write(body); err != nil && !clientGone(r, err) {
 		glog.Warning("write response ", err)
 	}
+}
+
+// clientGone reports whether a response write failed because the client disconnected.
+func clientGone(r *http.Request, err error) bool {
+	return r.Context().Err() != nil || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, net.ErrClosed)
 }
 
 func allowGetOrHead(w http.ResponseWriter, r *http.Request) bool {
@@ -1291,23 +1299,6 @@ func (s *PublicServer) explorerSearch(w http.ResponseWriter, r *http.Request) (t
 	var err error
 	s.metrics.ExplorerViews.With(common.Labels{"action": "search"}).Inc()
 	if len(q) > 0 {
-		// Check if this is an ENS name for Ethereum chains and check if it is not expired and unique
-		if s.chainParser.GetChainType() == bchain.ChainEthereumType &&
-			strings.HasSuffix(strings.ToLower(q), ".eth") {
-			if ensResolver, ok := s.chain.(interface {
-				ResolveENS(string) (*bchain.ENSResolution, error)
-				CheckENSExpiration(string) (bool, error)
-			}); ok {
-				expired, err := ensResolver.CheckENSExpiration(q)
-				if err == nil && !expired {
-					ensRes, err := ensResolver.ResolveENS(q)
-					if err == nil && ensRes.Address != "" {
-						http.Redirect(w, r, joinURL("/address/", ensRes.Address), http.StatusFound)
-						return noTpl, nil, nil
-					}
-				}
-			}
-		}
 		address, err = s.api.GetXpubAddress(q, 0, 1, api.AccountDetailsBasic, &api.AddressFilter{Vout: api.AddressFilterVoutOff}, 0, "")
 		if err == nil {
 			http.Redirect(w, r, joinURL("/xpub/", url.QueryEscape(address.AddrStr)), http.StatusFound)

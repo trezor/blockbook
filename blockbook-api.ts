@@ -71,7 +71,7 @@ export interface APIError {
     Public: boolean;
 }
 export interface AddressAlias {
-    /** Type of alias, e.g., user-defined name or contract name. */
+    /** Type of alias; currently only Contract (the contract name). */
     Type: string;
     /** Alias string for the address. */
     Alias: string;

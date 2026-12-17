@@ -838,9 +838,7 @@ func (d *RocksDB) ReconnectInternalDataToBlockEthereumType(block *bchain.Block) 
 		return err
 	}
 	// The contracts are a product of the internal data fetch, so the failed sync stored
-	// none of them. The block's address aliases are deliberately left alone: they come
-	// from the logs, which succeeded, so sync already stored them, and rewriting them now
-	// would replace the names of that time with whatever they resolve to today.
+	// none of them.
 	if blockSpecificData, _ := block.CoinSpecificData.(*bchain.EthereumBlockSpecificData); blockSpecificData != nil {
 		if err := d.storeHealedContractInfos(wb, blockSpecificData.Contracts); err != nil {
 			return err
@@ -1203,11 +1201,6 @@ func (d *RocksDB) storeBlockSpecificDataEthereumType(wb *grocksdb.WriteBatch, bl
 		if blockSpecificData.InternalDataError != "" {
 			glog.Info("storeBlockSpecificDataEthereumType ", block.Height, ": ", blockSpecificData.InternalDataError)
 			if err := d.StoreBlockInternalDataErrorEthereumType(wb, block, blockSpecificData.InternalDataError, 0); err != nil {
-				return err
-			}
-		}
-		if len(blockSpecificData.AddressAliasRecords) > 0 {
-			if err := d.storeAddressAliasRecords(wb, blockSpecificData.AddressAliasRecords); err != nil {
 				return err
 			}
 		}

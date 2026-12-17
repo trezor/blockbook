@@ -124,10 +124,9 @@ func (w *Worker) GetCurrentFiatRates(currencies []string, token string) (*FiatTi
 	}
 	ticker := getCurrentTicker(w.fiatRates, vsCurrency, token)
 	if ticker == nil {
-		if token == "" {
-			// fallback - get last fiat rate from db if not in current ticker
-			// not for tokens, many tokens do not have fiat rates at all and it is very costly
-			// to do DB search for token without an exchange rate
+		// no current ticker: fall back to the last stored one
+		// not for tokens or a missing currency, that search can read the whole history
+		if token == "" && getCurrentTicker(w.fiatRates, "", "") == nil {
 			ticker, err = w.db.FiatRatesFindLastTicker(vsCurrency, token)
 		}
 		if err != nil {
