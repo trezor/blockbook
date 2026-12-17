@@ -30,13 +30,13 @@ func TestWebsocketUnknownMethodRepliesWithError(t *testing.T) {
 		t.Fatalf("expected an error response, got %T", res.Data)
 	}
 	if e.Error.Message != "Unknown method" {
-		t.Fatalf("error message = %q, want %q", e.Error.Message, "unknown method")
+		t.Fatalf("error message = %q, want %q", e.Error.Message, "Unknown method")
 	}
 	b, err := json.Marshal(res)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"id":"0","data":{"error":{"message":"unknown method"}}}`
+	const want = `{"id":"0","data":{"error":{"message":"Unknown method"}}}`
 	if string(b) != want {
 		t.Fatalf("response = %s, want %s", b, want)
 	}
