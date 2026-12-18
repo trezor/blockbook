@@ -193,6 +193,9 @@ func mainWithExitCode() int {
 		glog.Error("config: ", err)
 		return exitCodeFatal
 	}
+	if overrides := common.BlockchainCfgEnvOverrides(); len(overrides) > 0 {
+		glog.Info("config: backend connection overridden by ", strings.Join(overrides, ", "))
+	}
 
 	metrics, err = common.GetMetrics(config.CoinName)
 	if err != nil {
