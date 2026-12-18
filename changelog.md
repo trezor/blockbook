@@ -98,6 +98,7 @@
 
 ### Security
 
+- **Deprecate sendtx over GET**: `GET /api/sendtx/<hex>`, `/api/v1/sendtx/<hex>` and `/api/v2/sendtx/<hex>` keep working but now answer with an RFC 9745 `Deprecation` header and are counted under `blockbook_explorer_views{action="api-sendtx-get"}`, so remaining callers can be found before the route is removed; clients should switch to `POST .../sendtx/` with the hex in the body.
 - **Potential DoS fix for oversized pagination inputs** ([#1363](https://github.com/trezor/blockbook/pull/1363)): validates extreme `page` and `pageSize` values to prevent resource-exhaustion requests.
 - **Security hardening: CSP + XSS fixes in templates** ([#1397](https://github.com/trezor/blockbook/pull/1397)): adds CSP headers and fixes XSS vulnerabilities in templates.
 - **WebSocket origin allowlist** ([#1421](https://github.com/trezor/blockbook/pull/1421)): adds optional origin checks with explicit logging to reduce cross-origin websocket exposure when not protected by a proxy.
