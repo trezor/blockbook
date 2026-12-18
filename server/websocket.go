@@ -1037,11 +1037,20 @@ func (s *WebsocketServer) onRequest(c *websocketChannel, req *WsReq) {
 	var data interface{}
 	// release is non-nil while this request holds a rate-capped endpoint slot.
 	var release func()
-	f, ok := requestHandlers[req.Method]
-	methodLabel := req.Method
+
+	requestHandler, ok := requestHandlers[req.Method]
 	if !ok {
-		methodLabel = unknownMethodLabel
+		s.metrics.WebsocketUnknownMethods.With(common.Labels{"method": unknownMethodLabel}).Inc()
+		s.metrics.WebsocketRequests.With(common.Labels{"method": unknownMethodLabel, "status": "failure"}).Inc()
+		glog.V(1).Info("Client ", c.id, " onMessage ", getWebsocketPayloadPreview([]byte(req.Method)), ": unknown method, data len ", len(req.Params), ", preview ", getWebsocketPayloadPreview(req.Params))
+		// a response carrying the request id lets the client match this failure
+		e := resultError{}
+		e.Error.Message = "Unknown method"
+		c.DataOut(&WsRes{ID: req.ID, Data: e})
+		return
 	}
+
+	methodLabel := req.Method
 	defer func() {
 		if r := recover(); r != nil {
 			glog.Error("Client ", c.id, ", onRequest ", req.Method, " recovered from panic: ", r)
@@ -1069,44 +1078,40 @@ func (s *WebsocketServer) onRequest(c *websocketChannel, req *WsReq) {
 	defer func() {
 		s.metrics.WebsocketReqDuration.With(common.Labels{"method": methodLabel}).Observe(float64(time.Since(t)) / 1e3) // in microseconds
 	}()
-	if ok {
-		if req.Method == "getMempoolFilters" {
-			if !c.acquireMempoolFiltersSlot() {
-				e := resultError{}
-				e.Error.Message = "mempool_filters_limit"
-				data = e
-				s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "failure"}).Inc()
-				glog.Warning("Client ", c.id, " exceeded getMempoolFilters response limit, ", c.ip)
-				return
-			}
-			release = c.releaseMempoolFiltersSlot
-		}
-		data, err = f(s, c, req)
-		if err == nil {
-			glog.V(1).Info("Client ", c.id, " onRequest ", req.Method, " success")
-			s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "success"}).Inc()
-		} else {
-			if apiErr, ok := err.(*api.APIError); (!ok || !apiErr.Public) && s.errorLogBudget.allow(time.Now()) {
-				msg := []interface{}{"Client ", c.id, " onMessage ", req.Method, ": ", truncateWebsocketText(errors.ErrorStack(err)), ", data len ", len(req.Params), ", preview ", getWebsocketPayloadPreview(req.Params)}
-				// a node rejecting a send, fee estimate or call is caused by the request
-				switch req.Method {
-				case "sendTransaction", "estimateFee", "rpcCall":
-					glog.Warning(msg...)
-				default:
-					glog.Error(msg...)
-				}
-			}
-			s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "failure"}).Inc()
+
+	if req.Method == "getMempoolFilters" {
+		if !c.acquireMempoolFiltersSlot() {
 			e := resultError{}
-			// the ws protocol returns the message for every error, public or not, so redact here
-			// redact before truncating so a cut URL cannot escape redaction
-			e.Error.Message = truncateWebsocketText(common.RedactURLs(err.Error()))
+			e.Error.Message = "mempool_filters_limit"
 			data = e
+			s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "failure"}).Inc()
+			glog.Warning("Client ", c.id, " exceeded getMempoolFilters response limit, ", c.ip)
+			return
 		}
+		release = c.releaseMempoolFiltersSlot
+	}
+
+	data, err = requestHandler(s, c, req)
+	if err == nil {
+		glog.V(1).Info("Client ", c.id, " onRequest ", req.Method, " success")
+		s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "success"}).Inc()
 	} else {
-		s.metrics.WebsocketUnknownMethods.With(common.Labels{"method": methodLabel}).Inc()
+		if apiErr, ok := err.(*api.APIError); (!ok || !apiErr.Public) && s.errorLogBudget.allow(time.Now()) {
+			msg := []interface{}{"Client ", c.id, " onMessage ", req.Method, ": ", truncateWebsocketText(errors.ErrorStack(err)), ", data len ", len(req.Params), ", preview ", getWebsocketPayloadPreview(req.Params)}
+			// a node rejecting a send, fee estimate or call is caused by the request
+			switch req.Method {
+			case "sendTransaction", "estimateFee", "rpcCall":
+				glog.Warning(msg...)
+			default:
+				glog.Error(msg...)
+			}
+		}
 		s.metrics.WebsocketRequests.With(common.Labels{"method": methodLabel, "status": "failure"}).Inc()
-		glog.V(1).Info("Client ", c.id, " onMessage ", getWebsocketPayloadPreview([]byte(req.Method)), ": unknown method, data len ", len(req.Params), ", preview ", getWebsocketPayloadPreview(req.Params))
+		e := resultError{}
+		// the ws protocol returns the message for every error, public or not, so redact here
+		// redact before truncating so a cut URL cannot escape redaction
+		e.Error.Message = truncateWebsocketText(common.RedactURLs(err.Error()))
+		data = e
 	}
 }
 
