@@ -5,6 +5,7 @@ package zec
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"math/big"
 	"os"
 	"reflect"
@@ -242,6 +243,44 @@ func TestUnpackTx(t *testing.T) {
 			}
 			if got1 != tt.want1 {
 				t.Errorf("unpackTx() got1 = %v, want %v", got1, tt.want1)
+			}
+		})
+	}
+}
+
+func TestV7CoinbaseInput(t *testing.T) {
+	const v7Coinbase = `{"version":7,"vin":[],"vout":[{"valueSat":100,"n":0,"scriptPubKey":{"hex":"76a9149bb8229741305d8316ba3ca6a8d20740ce33c24188ac"}}],"coinbase":{"blockHeight":3685000,"blockSubsidyZat":52083333,"lockboxDeposits":[],"coinbaseData":"abcd"}}`
+	const v7CoinbaseNoData = `{"version":7,"vin":[],"vout":[],"coinbase":{"blockHeight":3685000,"coinbaseData":""}}`
+	const shielded = `{"version":5,"vin":[],"vout":[]}`
+	const legacyCoinbase = `{"version":5,"vin":[{"coinbase":"0388a137","sequence":4294967295}],"vout":[]}`
+
+	tests := []struct {
+		name string
+		json string
+		want []bchain.Vin
+	}{
+		{"v7 coinbase", v7Coinbase, []bchain.Vin{{Coinbase: "abcd"}}},
+		{"v7 coinbase without data", v7CoinbaseNoData, []bchain.Vin{{Coinbase: "00"}}},
+		{"shielded tx without inputs", shielded, []bchain.Vin{}},
+		{"legacy coinbase", legacyCoinbase, []bchain.Vin{{Coinbase: "0388a137", Sequence: 4294967295}}},
+	}
+	parser := NewZCashParser(GetChainParams("main"), &btc.Configuration{})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tx, err := parser.ParseTxFromJson(json.RawMessage(tt.json))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(tx.Vin, tt.want) {
+				t.Errorf("ParseTxFromJson vin = %+v, want %+v", tx.Vin, tt.want)
+			}
+			var block rpcBlockV2
+			if err := json.Unmarshal([]byte(`{"hash":"00","tx":[`+tt.json+`]}`), &block); err != nil {
+				t.Fatal(err)
+			}
+			txs := block.txs()
+			if len(txs) != 1 || !reflect.DeepEqual(txs[0].Vin, tt.want) {
+				t.Errorf("getblock vin = %+v, want %+v", txs, tt.want)
 			}
 		})
 	}
