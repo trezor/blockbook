@@ -1774,8 +1774,8 @@ func (s *PublicServer) apiFeeStats(r *http.Request, apiVersion int) (interface{}
 const sendTxGetDeprecatedAt = "@1797465600"
 
 // sendTxHandler serves the REST sendtx routes. Passing the signed transaction in the URL path is
-// deprecated: it is triggerable by any cross-site page load and leaks the hex into access logs and
-// browser history, so such requests are flagged with a Deprecation header ahead of removal.
+// deprecated: it can leak the hex transaction (logs, proxies etc) and so such requests are flagged
+// with a Deprecation header ahead of removal.
 func (s *PublicServer) sendTxHandler(apiVersion int) func(w http.ResponseWriter, r *http.Request) {
 	handler := s.jsonHandler(s.apiSendTx, apiVersion)
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -377,8 +377,7 @@ paths:
       deprecated: true
       description: |-
         Deprecated: use `POST /api/v2/sendtx/` instead. Carrying the signed
-        transaction in the URL lets any cross-site page load trigger the
-        broadcast and leaks the hex into access logs and browser history.
+        transaction in the URL can leak it (logs, proxies etc).
         Responses carry a `Deprecation` header (RFC 9745). The route will be
         removed in a future release.
 
