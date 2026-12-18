@@ -3022,6 +3022,10 @@ func (w *Worker) cachedEstimateFee(blocks int, conservative bool) (big.Int, erro
 // EstimateFee returns a fee estimation for given number of blocks
 // it uses 10 second cache to reduce calls to the backend
 func (w *Worker) EstimateFee(blocks int, conservative bool) (big.Int, error) {
+	// blocks comes unchecked from the websocket estimateFee request and indexes the fee caches
+	if blocks < 0 {
+		return big.Int{}, NewAPIError("Parameter 'blocks' must not be negative", true)
+	}
 	if blocks >= estimatedFeeCacheSize {
 		return w.chain.EstimateSmartFee(blocks, conservative)
 	}

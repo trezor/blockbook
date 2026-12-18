@@ -3243,3 +3243,81 @@ func TestMarkMissingAndClearMissingReportTransitions(t *testing.T) {
 		t.Fatal("markMissing opened a run on a stale snapshot")
 	}
 }
+
+// TestSendRawTransactionChainIDZeroDoesNotPanic covers raw transactions whose chain id decodes to zero:
+// unprotected legacy ones (V of 27/28, and 35/36 which derive chain id 0) and typed ones carrying chain
+// id 0. Choosing the latest signer for them panicked inside SendRawTransaction on an unauthenticated
+// sendtx request, before the transaction ever reached the backend.
+func TestSendRawTransactionChainIDZeroDoesNotPanic(t *testing.T) {
+	to := ethcommon.HexToAddress("0x3333333333333333333333333333333333333333")
+	key, err := crypto.GenerateKey()
+	if err != nil {
+		t.Fatalf("GenerateKey() error = %v", err)
+	}
+	sender := crypto.PubkeyToAddress(key.PublicKey)
+	homestead, err := types.SignTx(types.NewTx(&types.LegacyTx{
+		Nonce: 1, GasPrice: big.NewInt(1), Gas: 21000, To: &to, Value: big.NewInt(0),
+	}), types.HomesteadSigner{}, key)
+	if err != nil {
+		t.Fatalf("SignTx() error = %v", err)
+	}
+	_, r, s := homestead.RawSignatureValues()
+	encode := func(t *testing.T, tx *types.Transaction) string {
+		raw, err := tx.MarshalBinary()
+		if err != nil {
+			t.Fatalf("MarshalBinary() error = %v", err)
+		}
+		return hexutil.Encode(raw)
+	}
+	legacyWithV := func(v int64) *types.Transaction {
+		return types.NewTx(&types.LegacyTx{
+			Nonce: 1, GasPrice: big.NewInt(1), Gas: 21000, To: &to, Value: big.NewInt(0),
+			V: big.NewInt(v), R: r, S: s,
+		})
+	}
+
+	tests := []struct {
+		name          string
+		tx            *types.Transaction
+		wantSender    bool
+		wantDecodeErr bool
+	}{
+		{name: "legacy V=27", tx: homestead, wantSender: true},
+		{name: "legacy V=28", tx: legacyWithV(28)},
+		{name: "legacy V=35", tx: legacyWithV(35), wantDecodeErr: true},
+		{name: "legacy V=36", tx: legacyWithV(36), wantDecodeErr: true},
+		{name: "dynamic fee tx with chain id 0", tx: types.NewTx(&types.DynamicFeeTx{
+			ChainID: big.NewInt(0), Nonce: 1, GasTipCap: big.NewInt(1), GasFeeCap: big.NewInt(1), Gas: 21000, To: &to,
+			Value: big.NewInt(0), V: big.NewInt(0), R: r, S: s,
+		}), wantDecodeErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.tx.ChainId(); got == nil || got.Sign() != 0 {
+				t.Fatalf("fixture chain id = %v, want 0", got)
+			}
+			raw := encode(t, tc.tx)
+
+			decoded := decodeRawTx(raw)
+			if decoded.tx == nil {
+				t.Fatalf("decodeRawTx() did not decode the transaction: %v", decoded.err)
+			}
+			if tc.wantDecodeErr && decoded.err == nil {
+				t.Errorf("decodeRawTx() error = nil, want sender recovery failure")
+			}
+			if tc.wantSender {
+				if decoded.err != nil {
+					t.Fatalf("decodeRawTx() error = %v", decoded.err)
+				}
+				if decoded.sender != sender {
+					t.Errorf("decodeRawTx() sender = %s, want %s recovered with the Homestead signer", decoded.sender.Hex(), sender.Hex())
+				}
+			}
+
+			b := &EthereumRPC{RPC: &pendingTxRPC{}, Parser: NewEthereumParser(1, false), Timeout: time.Second}
+			if _, err := b.SendRawTransaction(raw, false); err == nil {
+				t.Errorf("SendRawTransaction() error = nil, want the stub backend's empty-result error")
+			}
+		})
+	}
+}
