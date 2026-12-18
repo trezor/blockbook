@@ -539,6 +539,51 @@ func httpTestsBitcoinType(t *testing.T, ts *httptest.Server) {
 			},
 		},
 		{
+			name:        "apiIndex v2 alias",
+			r:           newGetRequest(ts.URL + "/api/v2/"),
+			status:      http.StatusOK,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"blockbook":{"coin":"Fakecoin"`,
+			},
+		},
+		{
+			name:        "apiIndex v1 alias",
+			r:           newGetRequest(ts.URL + "/api/v1"),
+			status:      http.StatusOK,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"blockbook":{"coin":"Fakecoin"`,
+			},
+		},
+		{
+			name:        "apiNotFound",
+			r:           newGetRequest(ts.URL + "/api/asdfasdf"),
+			status:      http.StatusNotFound,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"error":"Not found"}`,
+			},
+		},
+		{
+			name:        "apiNotFound v2",
+			r:           newGetRequest(ts.URL + "/api/v2/asdfasdf/"),
+			status:      http.StatusNotFound,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"error":"Not found"}`,
+			},
+		},
+		{
+			name:        "explorerNotFound",
+			r:           newGetRequest(ts.URL + "/asdfasdf"),
+			status:      http.StatusNotFound,
+			contentType: "text/html; charset=utf-8",
+			body: []string{
+				`<h1>Error</h1><h4>Page not found</h4>`,
+			},
+		},
+		{
 			name:        "apiIndex",
 			r:           newGetRequest(ts.URL + "/api"),
 			status:      http.StatusOK,

@@ -173,10 +173,13 @@ func NewPublicServer(binding string, certFiles string, db *db.RocksDB, chain bch
 	serveMux.HandleFunc(apiDocsPath, s.apiDocsHandler(path))
 	serveMux.HandleFunc(apiDocsPath+"/", s.apiDocsHandler(path))
 	serveMux.HandleFunc(publicPath(path, "openapi.yaml"), s.openAPISpecHandler)
-	// default handler
-	serveMux.HandleFunc(path, s.htmlTemplateHandler(s.explorerIndex))
-	// default API handler
-	serveMux.HandleFunc(path+"api/", s.jsonHandler(s.apiIndex, apiV2))
+	// index pages match only their exact paths; the subtree patterns catch every unmatched path
+	serveMux.HandleFunc(publicPath(path, "{$}"), s.htmlTemplateHandler(s.explorerIndex))
+	serveMux.HandleFunc(publicPath(path, "api/{$}"), s.jsonHandler(s.apiIndex, apiV2))
+	serveMux.HandleFunc(publicPath(path, "api/v1/{$}"), s.jsonHandler(s.apiIndex, apiV2))
+	serveMux.HandleFunc(publicPath(path, "api/v2/{$}"), s.jsonHandler(s.apiIndex, apiV2))
+	serveMux.HandleFunc(path, s.htmlTemplateHandler(s.explorerNotFound))
+	serveMux.HandleFunc(path+"api/", s.jsonHandler(s.apiNotFound, apiV2))
 
 	return s, nil
 }
@@ -1291,6 +1294,17 @@ func (s *PublicServer) explorerIndex(w http.ResponseWriter, r *http.Request) (tp
 	return indexTpl, data, nil
 }
 
+// explorerNotFound serves explorer paths without a handler; until the full interface is
+// connected those paths may still get one, so they are reported as unavailable instead.
+func (s *PublicServer) explorerNotFound(w http.ResponseWriter, r *http.Request) (tpl, *TemplateData, error) {
+	if !s.isFullInterface {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write([]byte("Service unavailable"))
+		return noTpl, nil, nil
+	}
+	return errorTpl, nil, &notFoundError{"Page not found"}
+}
+
 func (s *PublicServer) explorerSearch(w http.ResponseWriter, r *http.Request) (tpl, *TemplateData, error) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	var tx *api.Tx
@@ -1426,6 +1440,14 @@ func (s *PublicServer) apiIndex(r *http.Request, apiVersion int) (interface{}, e
 	}
 	s.metrics.ExplorerViews.With(common.Labels{"action": "api-index"}).Inc()
 	return s.api.GetSystemInfo(false)
+}
+
+// apiNotFound serves API paths without a handler, see explorerNotFound.
+func (s *PublicServer) apiNotFound(r *http.Request, apiVersion int) (interface{}, error) {
+	if !s.isFullInterface {
+		return nil, api.NewAPIError("Service unavailable", false)
+	}
+	return nil, &notFoundError{"Not found"}
 }
 
 func (s *PublicServer) apiBlockIndex(r *http.Request, apiVersion int) (interface{}, error) {
