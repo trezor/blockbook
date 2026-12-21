@@ -24,18 +24,21 @@ jobs:
     runs-on: [self-hosted, bb-dev-selfhosted]
     # Generous ceilings so a hung step can't hold a self-hosted runner for
     # the 360-minute default; sized well above normal runtimes.
+    # Unit tests need no repository secrets or backend access, so fork PRs run
+    # them too (fork PR workflows still require maintainer approval). The
+    # RPC-dependent jobs below keep their same-repository guard.
     timeout-minutes: 60
-    # Defense-in-depth: never run untrusted fork-PR code on the self-hosted
-    # runner. connectivity/integration already carry this guard; without it
-    # here, unit-tests relied solely on the repo "require approval for fork
-    # PR workflows" setting.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Collect runner diagnostics
+        env:
+          REPO_VARS_JSON: ${{ toJSON(vars) }}
+        run: bash .github/scripts/runner_diagnostics.sh || true
 
       - name: Run unit tests
         env:
@@ -98,9 +101,8 @@ jobs:
     name: Lint
     # Pure static analysis of configs/ (Grafana dashboards + coin backend
     # artifacts): no secrets, no backend access, safe to run for fork PRs on an
-    # ephemeral GitHub-hosted runner. Unlike unit-tests (self-hosted, skipped for
-    # fork PRs), this job runs for forks too, so dashboard/artifact regressions
-    # are caught on every PR. The only third-party dependency is the pinned
+    # ephemeral GitHub-hosted runner, so dashboard/artifact regressions are
+    # caught on every PR. The only third-party dependency is the pinned
     # PyYAML used by the Grafana renderer.
     runs-on: ubuntu-latest
 

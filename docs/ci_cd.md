@@ -24,8 +24,9 @@ Jobs:
 
 Security gate for self-hosted test jobs:
 
-- self-hosted jobs run only for non-PR events or same-repository PRs
-- condition:
+- the RPC-dependent jobs (`connectivity-tests`, `integration-tests`) run only for non-PR events or same-repository PRs
+- `unit-tests` needs no repository secrets and also runs for fork PRs (fork PR workflows require maintainer approval)
+- condition for the RPC-dependent jobs:
   `github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository`
 
 ## Deploy Workflow
