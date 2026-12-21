@@ -18,9 +18,13 @@ Trigger:
 
 Jobs:
 
-1. `unit-tests`
-2. `connectivity-tests` test everything is reachable on the network
-3. `integration-tests`
+1. `unit-tests` runs `make test` on a GitHub-hosted `ubuntu-latest` runner for every PR, including forks and
+   Dependabot; the `blockbook-build` image is built with Buildx and cached in the GitHub Actions cache
+   (`PORTABLE_ROCKSDB=1`, so cached layers are safe on any runner CPU). Its `BASE_IMAGE` is pinned in the workflow
+   (`debian:13.7`) to the distro of the self-hosted builders and must be bumped together with them
+2. `connectivity-tests` test everything is reachable on the network (self-hosted)
+3. `integration-tests` (self-hosted)
+4. `lint` static checks of configs and CI scripts (GitHub-hosted)
 
 Security gate for self-hosted test jobs:
 

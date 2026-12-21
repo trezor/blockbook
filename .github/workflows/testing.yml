@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 # Rapid pushes queue full unit->connectivity->integration chains for
-# already-superseded commits on the shared self-hosted pool. Cancel only
+# already-superseded commits, holding the shared self-hosted pool. Cancel only
 # superseded PR runs; pushes to master/develop are never cancelled.
 concurrency:
   group: testing-${{ github.ref }}
@@ -21,15 +21,12 @@ concurrency:
 jobs:
   unit-tests:
     name: Unit Tests
-    runs-on: [self-hosted, bb-dev-selfhosted]
-    # Generous ceilings so a hung step can't hold a self-hosted runner for
-    # the 360-minute default; sized well above normal runtimes.
+    # Unit tests need no secrets or infra access, so they run on an ephemeral
+    # GitHub-hosted runner for every PR, including forks and Dependabot, which
+    # the self-hosted jobs below skip.
+    runs-on: ubuntu-latest
+    # Generous ceiling sized for a cold image build on a cache miss.
     timeout-minutes: 60
-    # Defense-in-depth: never run untrusted fork-PR code on the self-hosted
-    # runner. connectivity/integration already carry this guard; without it
-    # here, unit-tests relied solely on the repo "require approval for fork
-    # PR workflows" setting.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
     steps:
       - name: Checkout code
@@ -37,15 +34,56 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read build image arguments from the Makefile
+        id: image
+        # The Makefile and build/docker/bin/Dockerfile stay the single source of
+        # truth for the build image; this only evaluates the variables `make`
+        # would pass to `docker build`. BASE_IMAGE is left out because the
+        # Makefile derives it from the host OS, which here is the runner's Ubuntu.
+        run: |
+          for v in BIN_IMAGE TCMALLOC JEMALLOC; do
+            value="$(make -s --no-print-directory --eval 'print-%: ; @echo $($*)' "print-$v")"
+            echo "${v,,}=$value" | tee -a "$GITHUB_OUTPUT"
+          done
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: build/docker/bin
+          load: true
+          tags: ${{ steps.image.outputs.bin_image }}:latest
+          # BASE_IMAGE is hardcoded because the Makefile derives it from the host's
+          # /etc/os-release, which on this GitHub-hosted runner is Ubuntu, not the
+          # Debian of the self-hosted builders that produce the release packages.
+          # Pinning their distro keeps unit tests linking against the same system
+          # libraries as those packages; bump it together with those hosts.
+          # PORTABLE_ROCKSDB=1 because cached layers are restored on runners with
+          # different CPUs than the one that built them; -march=native RocksDB
+          # could then crash with SIGILL.
+          build-args: |
+            BASE_IMAGE=debian:13.7
+            TCMALLOC=${{ steps.image.outputs.tcmalloc }}
+            JEMALLOC=${{ steps.image.outputs.jemalloc }}
+            PORTABLE_ROCKSDB=1
+          cache-from: type=gha,scope=blockbook-build
+          cache-to: type=gha,scope=blockbook-build,mode=max,ignore-error=true
+
       - name: Run unit tests
         env:
           BB_BUILD_ENV: dev
+        # The freshly loaded image is newer than build/docker, so `make test`
+        # reuses it instead of rebuilding.
         run: make test
 
   connectivity-tests:
     name: Connectivity Tests
     runs-on: [self-hosted, bb-dev-selfhosted]
-    timeout-minutes: 30
+    # First self-hosted job of the chain, so it (re)builds the build image
+    # after a build/docker change; the ceiling leaves room for that.
+    timeout-minutes: 60
     needs: unit-tests
     # Dependabot runs get no Actions secrets, so BB_RPC_URLS is empty; dispatch the workflow on the branch instead.
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.actor != 'dependabot[bot]' }}
@@ -98,10 +136,9 @@ jobs:
     name: Lint
     # Pure static analysis of configs/ (Grafana dashboards + coin backend
     # artifacts): no secrets, no backend access, safe to run for fork PRs on an
-    # ephemeral GitHub-hosted runner. Unlike unit-tests (self-hosted, skipped for
-    # fork PRs), this job runs for forks too, so dashboard/artifact regressions
-    # are caught on every PR. The only third-party dependency is the pinned
-    # PyYAML used by the Grafana renderer.
+    # ephemeral GitHub-hosted runner, so dashboard/artifact regressions are
+    # caught on every PR. The only third-party dependency is the pinned PyYAML
+    # used by the Grafana renderer.
     runs-on: ubuntu-latest
 
     steps:

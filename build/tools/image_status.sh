@@ -17,7 +17,9 @@ if [ -z "$IMG_CREATED_TIME" ]; then
 fi
 
 IMG_CREATED_TS=$IMG_CREATED_TIME
-GIT_COMMIT_TS=$(git log --pretty="format:%cI" -1 $DIR)
+# Docker reports LastTagTime in UTC ("...Z"); print the commit time in UTC too so the string comparison
+# below is chronological regardless of the committer's timezone offset.
+GIT_COMMIT_TS=$(TZ=UTC0 git log --date=iso-strict-local --pretty="format:%cd" -1 $DIR)
 
 if [[ "$IMG_CREATED_TS" < "$GIT_COMMIT_TS" ]]; then
     echo "out-of-time"
