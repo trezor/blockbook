@@ -1,0 +1,78 @@
+policy:
+  approval:
+    - fork PR needs two fresh write approvals
+    - same-repository PR needs no extra approval
+    - policy change needs two approvals from security and admins
+    - policy change approved by security-policy-bot
+    - policy change approved by admins
+
+# Applies to every rule that does not set `methods` itself: approve only through GitHub reviews,
+# never through comments. An explicit empty list counts as set, so policy-bot's built-in comment
+# defaults (":+1:", "👍") never apply.
+approval_defaults:
+  options:
+    methods:
+      comments: []
+      comment_patterns: []
+      github_review: true
+
+approval_rules:
+  # Fork heads are rendered as `owner:branch`.
+  - name: fork PR needs two fresh write approvals
+    if:
+      from_branch:
+        pattern: "^[^:]+:"
+    requires:
+      count: 2
+      permissions: ["write"]
+    options:
+      invalidate_on_push: true
+      ignore_update_merges: false
+
+  # Same-repository branches have no `owner:` prefix. Exactly one of the two rules matches every
+  # PR, so the policy never ends with all rules skipped, which policy-bot reports as an error.
+  - name: same-repository PR needs no extra approval
+    if:
+      from_branch:
+        pattern: "^[^:]+$"
+
+  # Policy changes need one approval from each team below and at least two distinct approvers in
+  # total, so one person in both teams cannot satisfy the policy alone.
+  - name: policy change needs two approvals from security and admins
+    if:
+      changed_files:
+        paths:
+          - '^\.policy\.ya?ml$'
+          - '^\.github/workflows/check-policy-bot\.yml$'
+    requires:
+      count: 2
+      teams: ["trezor/security-policy-bot", "trezor/admins"]
+    options:
+      invalidate_on_push: true
+      ignore_update_merges: false
+
+  - name: policy change approved by security-policy-bot
+    if:
+      changed_files:
+        paths:
+          - '^\.policy\.ya?ml$'
+          - '^\.github/workflows/check-policy-bot\.yml$'
+    requires:
+      count: 1
+      teams: ["trezor/security-policy-bot"]
+    options:
+      invalidate_on_push: true
+      ignore_update_merges: false
+
+  - name: policy change approved by admins
+    if:
+      changed_files:
+        paths:
+          - '^\.policy\.ya?ml$'
+          - '^\.github/workflows/check-policy-bot\.yml$'
+    requires:
+      count: 1
+      teams: ["trezor/admins"]
+    options:
+      invalidate_on_push: true
+      ignore_update_merges: false
