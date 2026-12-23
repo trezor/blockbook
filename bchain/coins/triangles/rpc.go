@@ -54,6 +54,15 @@ func (b *trianglesRPC) Initialize() error {
 	if hash != genesisHash {
 		return errors.New("triangles: expected mainnet genesis hash")
 	}
+	// Classic mainnet and testnet share a genesis hash. Verify the daemon's
+	// explicit network before configuring a mainnet parser.
+	info, err := b.GetChainInfo()
+	if err != nil {
+		return err
+	}
+	if info.Chain != "main" {
+		return errors.New("triangles: expected mainnet chain")
+	}
 	if !chaincfg.IsRegistered(&mainNet) {
 		if err := chaincfg.Register(&mainNet); err != nil {
 			return err
