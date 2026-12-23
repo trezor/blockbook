@@ -1955,6 +1955,9 @@ func (s *PublicServer) apiEstimateFee(r *http.Request, apiVersion int) (interfac
 			if err != nil {
 				return nil, api.NewAPIError("Parameter 'number of blocks' is not a number", true)
 			}
+			if blocks < 1 {
+				return nil, api.NewAPIError("Parameter 'number of blocks' must be at least 1", true)
+			}
 			conservative := true
 			c := r.URL.Query().Get("conservative")
 			if len(c) > 0 {

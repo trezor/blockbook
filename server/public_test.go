@@ -1157,6 +1157,15 @@ func httpTestsBitcoinType(t *testing.T, ts *httptest.Server) {
 			},
 		},
 		{
+			name:        "apiEstimateFee non-positive blocks",
+			r:           newGetRequest(ts.URL + "/api/estimatefee/0"),
+			status:      http.StatusBadRequest,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"error":"Parameter 'number of blocks' must be at least 1"}`,
+			},
+		},
+		{
 			name:        "apiGetBlock",
 			r:           newGetRequest(ts.URL + "/api/v2/block/225493"),
 			status:      http.StatusOK,

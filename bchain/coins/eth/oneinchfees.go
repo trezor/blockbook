@@ -86,9 +86,12 @@ func (p *oneInchFeeProvider) fetchFees() (*bchain.Eip1559Fees, error) {
 	return oneInchFeesFromData(&data), nil
 }
 
+// bigIntFromString returns nil for an unparsable or negative value.
 func bigIntFromString(s string) *big.Int {
-	b := big.NewInt(0)
-	b, _ = b.SetString(s, 10)
+	b, ok := new(big.Int).SetString(s, 10)
+	if !ok || b.Sign() < 0 {
+		return nil
+	}
 	return b
 }
 
