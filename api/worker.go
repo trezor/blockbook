@@ -1143,8 +1143,14 @@ func (w *Worker) getEthereumContractBalance(addrDesc bchain.AddressDescriptor, i
 		Decimals:      ci.Decimals,
 		ContractIndex: strconv.Itoa(index),
 	}
+	// name() is optional for NFTs: the indexed standard proves the token and its holdings come from
+	// the index, so missing metadata must not hide them
+	isNFT := c.Standard != bchain.FungibleToken
+	if isNFT && !validContract {
+		t.Decimals = 0
+	}
 	// return contract balances/values only at or above AccountDetailsTokenBalances
-	if details >= AccountDetailsTokenBalances && validContract {
+	if details >= AccountDetailsTokenBalances && (validContract || isNFT) {
 		if c.Standard == bchain.FungibleToken {
 			// get Erc20 Contract Balance from blockchain, balance obtained from adding and subtracting transfers is not correct
 			// Prefer pre-fetched batch balance when available to avoid redundant RPC calls.

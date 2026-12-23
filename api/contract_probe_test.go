@@ -317,3 +317,37 @@ func TestPrefetchContractInfos_NoBatchResolver(t *testing.T) {
 	require.Equal(t, 0, batch)
 	require.Equal(t, 1, single)
 }
+
+// name() is optional for ERC-721 and ERC-1155, so a nameless NFT contract must not lose the
+// holdings the index already has (trezor/blockbook#1821). A failed read must not lose them either.
+func TestGetEthereumTypeAddressBalances_NamelessNFTKeepsHoldings(t *testing.T) {
+	for name, chainErr := range map[string]error{"no name": nil, "failed read": errors.New("context deadline exceeded")} {
+		t.Run(name, func(t *testing.T) {
+			chain := newContractProbeChain(t)
+			chain.err = chainErr
+			w, _, parser := setupContractProbeWorker(t, chain)
+
+			holdings := func(address, contract string) *Token {
+				_, data, err := w.getEthereumTypeAddressBalances(addrDesc(t, parser, address), AccountDetailsTokenBalances, &AddressFilter{Vout: AddressFilterVoutOff}, "")
+				require.NoError(t, err)
+				for i := range data.tokens {
+					if data.tokens[i].Contract == eth.EIP55Address(addrDesc(t, parser, contract)) {
+						return &data.tokens[i]
+					}
+				}
+				require.Failf(t, "token dropped", "contract %v, address %v", contract, address)
+				return nil
+			}
+
+			erc1155 := holdings(dbtestdata.EthAddr5d, dbtestdata.EthAddrContract6f)
+			require.Equal(t, bchain.ERC1155TokenStandard, erc1155.Standard)
+			require.Len(t, erc1155.MultiTokenValues, 2)
+			require.Equal(t, 0, erc1155.Decimals)
+
+			erc721 := holdings(dbtestdata.EthAddr7b, dbtestdata.EthAddrContractCd)
+			require.Equal(t, bchain.ERC771TokenStandard, erc721.Standard)
+			require.Len(t, erc721.Ids, 1)
+			require.Equal(t, 0, erc721.Decimals)
+		})
+	}
+}
