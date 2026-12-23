@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,11 +23,11 @@ const (
 	defaultRestUIRateWindow    = time.Minute
 	defaultRestUIBurst         = 20
 	defaultRestUIMaxConcurrent = 12
-	// Per-client limits cannot bound a crawl spread over many IPs; the total
-	// cap keeps public HTTP work from starving block sync and WebSocket clients.
-	defaultRestUIMaxTotalConcurrentPerCPU = 2
-	defaultRestUIStateTTL                 = 10 * time.Minute
-	defaultRestUIBlockDuration            = 0
+	// Per-client limits cannot bound a crawl spread over many IPs; the total cap keeps
+	// public HTTP work from starving block sync and WebSocket clients. Off unless configured.
+	defaultRestUIMaxTotalConcurrent = 0
+	defaultRestUIStateTTL           = 10 * time.Minute
+	defaultRestUIBlockDuration      = 0
 
 	restUILimiterCleanupInterval = time.Minute
 	restUIBreachWindow           = 10 * time.Minute
@@ -178,7 +177,7 @@ func readRestUILimiterConfig(network string) (restUILimiterConfig, error) {
 		rateWindow:         defaultRestUIRateWindow,
 		burst:              defaultRestUIBurst,
 		maxConcurrent:      defaultRestUIMaxConcurrent,
-		maxTotalConcurrent: defaultRestUIMaxTotalConcurrentPerCPU * runtime.GOMAXPROCS(0),
+		maxTotalConcurrent: defaultRestUIMaxTotalConcurrent,
 		stateTTL:           defaultRestUIStateTTL,
 		blockDuration:      defaultRestUIBlockDuration,
 	}

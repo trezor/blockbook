@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -417,8 +416,8 @@ func TestReadRestUILimiterConfig(t *testing.T) {
 		if cfg.maxConcurrent != 12 {
 			t.Fatalf("default maxConcurrent = %d, want 12", cfg.maxConcurrent)
 		}
-		if want := 2 * runtime.GOMAXPROCS(0); cfg.maxTotalConcurrent != want {
-			t.Fatalf("default maxTotalConcurrent = %d, want %d", cfg.maxTotalConcurrent, want)
+		if cfg.maxTotalConcurrent != 0 {
+			t.Fatalf("default maxTotalConcurrent = %d, want 0 (disabled)", cfg.maxTotalConcurrent)
 		}
 		if cfg.rateWindow != time.Minute {
 			t.Fatalf("default rateWindow = %s, want 1m", cfg.rateWindow)
