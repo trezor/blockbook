@@ -764,7 +764,7 @@ func (d *DecredRPC) EstimateSmartFee(blocks int, conservative bool) (big.Int, er
 	}
 	// a failed estimate comes with feerate 0 and the reason in errors
 	if len(smartFeeEstimate.Result.Errors) > 0 {
-		return *big.NewInt(0), errors.Errorf("estimatesmartfee: %v", smartFeeEstimate.Result.Errors)
+		return *big.NewInt(0), fmt.Errorf("estimatesmartfee: %w %v", bchain.ErrNoFeeEstimate, smartFeeEstimate.Result.Errors)
 	}
 
 	return *big.NewInt(int64(smartFeeEstimate.Result.FeeRate)), nil

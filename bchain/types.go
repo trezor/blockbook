@@ -40,6 +40,9 @@ var (
 	ErrConfiguration = errors.New("invalid configuration")
 	// ErrTxNotFound is returned if transaction was not found
 	ErrTxNotFound = errors.New("Tx not found")
+	// ErrNoFeeEstimate is returned when the backend works but has no fee estimate for the target,
+	// for example a node without enough fee history
+	ErrNoFeeEstimate = errors.New("no fee estimate available")
 )
 
 // Outpoint is txid together with output (or input) index

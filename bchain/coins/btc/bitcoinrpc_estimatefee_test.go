@@ -1,6 +1,7 @@
 package btc
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -89,8 +90,8 @@ func TestEstimateFeeLegacyNegativeIsError(t *testing.T) {
 	var requests []string
 	b := newLegacyFeeRPC(fakeLegacyEstimateFee(&requests))
 
-	if fee, err := b.EstimateFee(1008); err == nil {
-		t.Errorf("expected error for result -1, got fee %s", fee.String())
+	if fee, err := b.EstimateFee(1008); !errors.Is(err, bchain.ErrNoFeeEstimate) {
+		t.Errorf("expected ErrNoFeeEstimate for result -1, got fee %s, err %v", fee.String(), err)
 	}
 	if _, err := b.LongTermFeeRate(); err == nil {
 		t.Error("expected error for result -1 from LongTermFeeRate")
@@ -110,8 +111,8 @@ func TestEstimateSmartFeeNoEstimateIsError(t *testing.T) {
 		`{"result":{"feerate":-1,"blocks":2},"error":null,"id":1}`,
 		`{"result":{"feerate":0,"blocks":2},"error":null,"id":1}`,
 	} {
-		if fee, err := b.EstimateSmartFee(2, true); err == nil {
-			t.Errorf("%s: expected error, got fee %s", reply, fee.String())
+		if fee, err := b.EstimateSmartFee(2, true); !errors.Is(err, bchain.ErrNoFeeEstimate) {
+			t.Errorf("%s: expected ErrNoFeeEstimate, got fee %s, err %v", reply, fee.String(), err)
 		}
 		if _, err := b.LongTermFeeRate(); err == nil {
 			t.Errorf("%s: expected error from LongTermFeeRate", reply)

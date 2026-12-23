@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"io/ioutil"
 	"math/big"
@@ -531,28 +532,31 @@ func mempoolResyncBatchSize(t *testing.T, coin string) int {
 func testEstimateSmartFee(t *testing.T, h *TestHandler) {
 	for _, blocks := range []int{1, 2, 3, 5, 10} {
 		fee, err := h.Chain.EstimateSmartFee(blocks, true)
-		if err != nil {
-			t.Error(err)
-		}
-		// a backend without an estimate must return an error, never a negative fee
-		if fee.Sign() == -1 {
-			t.Errorf("EstimateSmartFee() returned negative fee rate: %v", h.Chain.GetChainParser().AmountToDecimalString(&fee))
-		}
+		checkFeeEstimate(t, "EstimateSmartFee", h, blocks, &fee, err)
 	}
 }
 
 func testEstimateFee(t *testing.T, h *TestHandler) {
 	for _, blocks := range []int{1, 2, 3, 5, 10} {
 		fee, err := h.Chain.EstimateFee(blocks)
-		if err != nil {
-			t.Error(err)
-		}
-		if fee.Sign() == -1 {
-			sf := h.Chain.GetChainParser().AmountToDecimalString(&fee)
-			if sf != "-1" {
-				t.Errorf("EstimateFee() returned unexpected fee rate: %v", sf)
-			}
-		}
+		checkFeeEstimate(t, "EstimateFee", h, blocks, &fee, err)
+	}
+}
+
+// checkFeeEstimate accepts a missing estimate (regtest, quiet testnets) only as ErrNoFeeEstimate,
+// never as another error or a negative fee.
+func checkFeeEstimate(t *testing.T, name string, h *TestHandler, blocks int, fee *big.Int, err error) {
+	t.Helper()
+	if stderrors.Is(err, bchain.ErrNoFeeEstimate) {
+		t.Logf("%s(%d): %v", name, blocks, err)
+		return
+	}
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	if fee.Sign() == -1 {
+		t.Errorf("%s(%d) returned negative fee rate: %v", name, blocks, h.Chain.GetChainParser().AmountToDecimalString(fee))
 	}
 }
 

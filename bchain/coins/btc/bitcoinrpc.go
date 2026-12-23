@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -1061,7 +1062,7 @@ func (b *BitcoinRPC) blockchainEstimateSmartFee(blocks int, conservative bool) (
 	}
 	// a node without an estimate omits feerate (converted to 0) or returns a negative sentinel
 	if r.Sign() <= 0 {
-		return r, errors.Errorf("estimatesmartfee: no fee estimate available for %d blocks %v", blocks, res.Result.Errors)
+		return r, fmt.Errorf("estimatesmartfee: %w for %d blocks %v", bchain.ErrNoFeeEstimate, blocks, res.Result.Errors)
 	}
 	return r, nil
 }
@@ -1120,7 +1121,7 @@ func (b *BitcoinRPC) EstimateFee(blocks int) (big.Int, error) {
 	}
 	// the node signals "not enough data" with -1; never hand a negative fee to clients
 	if r.Sign() < 0 {
-		return r, errors.Errorf("estimatefee: no fee estimate available for %d blocks", blocks)
+		return r, fmt.Errorf("estimatefee: %w for %d blocks", bchain.ErrNoFeeEstimate, blocks)
 	}
 	return r, nil
 }
