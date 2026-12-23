@@ -110,26 +110,7 @@ func (p *infuraFeeProvider) fetchFees() (*bchain.Eip1559Fees, error) {
 	if err := p.getData(&data); err != nil {
 		return nil, err
 	}
-	fees := infuraFeesFromData(&data)
-	if !validEip1559Fees(fees) {
-		return nil, errors.New("infura: invalid fee snapshot")
-	}
-	return fees, nil
-}
-
-// validEip1559Fees rejects a provider snapshot with a missing or negative value or tip > maxFee,
-// so that it is not cached and the read path keeps the last good or on-chain fees.
-func validEip1559Fees(f *bchain.Eip1559Fees) bool {
-	if f == nil || f.BaseFeePerGas == nil || f.BaseFeePerGas.Sign() < 0 {
-		return false
-	}
-	for _, t := range []*bchain.Eip1559Fee{f.Low, f.Medium, f.High} {
-		if t == nil || t.MaxFeePerGas == nil || t.MaxPriorityFeePerGas == nil ||
-			t.MaxPriorityFeePerGas.Sign() < 0 || t.MaxFeePerGas.Cmp(t.MaxPriorityFeePerGas) < 0 {
-			return false
-		}
-	}
-	return true
+	return infuraFeesFromData(&data), nil
 }
 
 // bigIntFromFloatString converts Gwei to Wei, returning nil for negative, NaN, Inf or

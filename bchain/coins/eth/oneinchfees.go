@@ -83,11 +83,7 @@ func (p *oneInchFeeProvider) fetchFees() (*bchain.Eip1559Fees, error) {
 	if err := p.getData(&data); err != nil {
 		return nil, err
 	}
-	fees := oneInchFeesFromData(&data)
-	if !validEip1559Fees(fees) {
-		return nil, errors.New("1inch: invalid fee snapshot")
-	}
-	return fees, nil
+	return oneInchFeesFromData(&data), nil
 }
 
 // bigIntFromString returns nil for an unparsable or negative value.
