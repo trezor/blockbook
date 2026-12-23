@@ -96,3 +96,30 @@ func TestEstimateFeeLegacyNegativeIsError(t *testing.T) {
 		t.Error("expected error for result -1 from LongTermFeeRate")
 	}
 }
+
+// A node without an estimate omits feerate (modern Core) or returns -1 (older forks);
+// neither may reach clients as a fee.
+func TestEstimateSmartFeeNoEstimateIsError(t *testing.T) {
+	reply := ""
+	b := newLegacyFeeRPC(func(string) string { return reply })
+	b.ChainConfig.SupportsEstimateFee = false
+	b.ChainConfig.SupportsEstimateSmartFee = true
+
+	for _, reply = range []string{
+		`{"result":{"errors":["Insufficient data or no feerate found"],"blocks":2},"error":null,"id":1}`,
+		`{"result":{"feerate":-1,"blocks":2},"error":null,"id":1}`,
+		`{"result":{"feerate":0,"blocks":2},"error":null,"id":1}`,
+	} {
+		if fee, err := b.EstimateSmartFee(2, true); err == nil {
+			t.Errorf("%s: expected error, got fee %s", reply, fee.String())
+		}
+		if _, err := b.LongTermFeeRate(); err == nil {
+			t.Errorf("%s: expected error from LongTermFeeRate", reply)
+		}
+	}
+	reply = `{"result":{"feerate":0.00001234,"blocks":2},"error":null,"id":1}`
+	fee, err := b.EstimateSmartFee(2, true)
+	if err != nil || fee.String() != "1234" {
+		t.Errorf("fee = %s, %v; want 1234, nil", fee.String(), err)
+	}
+}

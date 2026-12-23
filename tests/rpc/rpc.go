@@ -534,11 +534,9 @@ func testEstimateSmartFee(t *testing.T, h *TestHandler) {
 		if err != nil {
 			t.Error(err)
 		}
+		// a backend without an estimate must return an error, never a negative fee
 		if fee.Sign() == -1 {
-			sf := h.Chain.GetChainParser().AmountToDecimalString(&fee)
-			if sf != "-1" {
-				t.Errorf("EstimateSmartFee() returned unexpected fee rate: %v", sf)
-			}
+			t.Errorf("EstimateSmartFee() returned negative fee rate: %v", h.Chain.GetChainParser().AmountToDecimalString(&fee))
 		}
 	}
 }

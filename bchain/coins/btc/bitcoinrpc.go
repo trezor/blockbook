@@ -543,6 +543,7 @@ type ResEstimateSmartFee struct {
 	Error  *bchain.RPCError `json:"error"`
 	Result struct {
 		Feerate common.JSONNumber `json:"feerate"`
+		Errors  []string          `json:"errors"`
 		Blocks  int               `json:"blocks"`
 	} `json:"result"`
 }
@@ -1057,6 +1058,10 @@ func (b *BitcoinRPC) blockchainEstimateSmartFee(blocks int, conservative bool) (
 	r, err = b.Parser.AmountToBigInt(res.Result.Feerate)
 	if err != nil {
 		return r, err
+	}
+	// a node without an estimate omits feerate (converted to 0) or returns a negative sentinel
+	if r.Sign() <= 0 {
+		return r, errors.Errorf("estimatesmartfee: no fee estimate available for %d blocks %v", blocks, res.Result.Errors)
 	}
 	return r, nil
 }
