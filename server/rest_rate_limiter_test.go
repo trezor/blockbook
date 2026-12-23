@@ -171,6 +171,19 @@ func TestRestUIRateLimiterTotalConcurrentRequests(t *testing.T) {
 		t.Fatalf("Retry-After = %q, want \"1\"", got)
 	}
 
+	// the status API stays out of the total cap and takes no slot of it
+	for _, target := range []string{"/api", "/api/v1/", "/api/v2/"} {
+		if rec := serve("192.0.2.3:12345", "http://example.com"+target); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s status over total limit = %d, want %d", target, rec.Code, http.StatusNoContent)
+		}
+	}
+	// the explorer index page and every other route still count
+	for _, target := range []string{"/", "/api/v2/tx/abc"} {
+		if rec := serve("192.0.2.3:12345", "http://example.com"+target); rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s status over total limit = %d, want %d", target, rec.Code, http.StatusServiceUnavailable)
+		}
+	}
+
 	close(release)
 	<-done
 	if limiter.totalActive != 0 {

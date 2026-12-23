@@ -306,7 +306,8 @@ func (l *restUIRateLimiter) wrapPublic(next http.Handler, basePath string) http.
 			bKey = blockKey(ip)
 			blockable = blockSafe && isBlockableKey(ip, l.trustedProxies, l.cloudflarePrefixes)
 		}
-		decision := l.accept(ipKey, bKey, blockable, time.Now())
+		capped := !isStatusRoute(r.URL.Path, basePath)
+		decision := l.admit(ipKey, bKey, blockable, capped, time.Now())
 		if !decision.accepted {
 			l.observeRejection(decision.reason)
 			if decision.reason == restUIRejectServerBusy {
@@ -322,13 +323,9 @@ func (l *restUIRateLimiter) wrapPublic(next http.Handler, basePath string) http.
 			writeRestUIRateLimitResponse(w, r, decision.retryAfter)
 			return
 		}
-		if decision.untracked {
-			defer l.releaseUntracked()
-		} else {
-			// Wrap the release so time.Now() is evaluated when the handler
-			// finishes, not when the defer is registered.
-			defer func() { l.release(ipKey, time.Now()) }()
-		}
+		// Wrap the release so time.Now() is evaluated when the handler
+		// finishes, not when the defer is registered.
+		defer func() { l.finish(ipKey, !decision.untracked, capped, time.Now()) }()
 		next.ServeHTTP(w, r)
 	})
 }
@@ -357,7 +354,25 @@ func isRateLimitedRoute(reqPath, basePath string) bool {
 	return true
 }
 
+// isStatusRoute reports the status JSON routes. External monitors poll them, so they keep
+// the per-client limits but stay out of the total cap: a busy server must not look down.
+func isStatusRoute(reqPath, basePath string) bool {
+	if !strings.HasPrefix(reqPath, basePath) {
+		return false
+	}
+	switch strings.Trim(strings.TrimPrefix(reqPath, basePath), "/") {
+	case "api", "api/v1", "api/v2":
+		return true
+	}
+	return false
+}
+
 func (l *restUIRateLimiter) accept(ipKey, blockKey string, blockable bool, now time.Time) restUILimitDecision {
+	return l.admit(ipKey, blockKey, blockable, true, now)
+}
+
+// admit applies the per-client limits and, for a capped request, the total concurrency cap.
+func (l *restUIRateLimiter) admit(ipKey, blockKey string, blockable, capped bool, now time.Time) restUILimitDecision {
 	l.mux.Lock()
 	defer l.mux.Unlock()
 
@@ -388,10 +403,12 @@ func (l *restUIRateLimiter) accept(ipKey, blockKey string, blockable bool, now t
 				glog.Warning("REST/UI rate limiter is tracking ", restUIMaxTrackedClients,
 					" client keys; admitting new keys unlimited until the map shrinks")
 			}
-			if l.totalBusyLocked() {
-				return l.serverBusyLocked(now)
+			if capped {
+				if l.totalBusyLocked() {
+					return l.serverBusyLocked(now)
+				}
+				l.totalActive++
 			}
-			l.totalActive++
 			return restUILimitDecision{accepted: true, untracked: true}
 		}
 		client = &restUIClientLimit{}
@@ -420,12 +437,14 @@ func (l *restUIRateLimiter) accept(ipKey, blockKey string, blockable bool, now t
 	}
 
 	// Checked last so an over-limit client still gets its own 429 and breach.
-	if l.totalBusyLocked() {
-		return l.serverBusyLocked(now)
+	if capped {
+		if l.totalBusyLocked() {
+			return l.serverBusyLocked(now)
+		}
+		l.totalActive++
 	}
 
 	client.active++
-	l.totalActive++
 	return restUILimitDecision{accepted: true}
 }
 
@@ -441,21 +460,20 @@ func (l *restUIRateLimiter) serverBusyLocked(now time.Time) restUILimitDecision 
 	return restUILimitDecision{reason: restUIRejectServerBusy, shouldLog: shouldLog}
 }
 
-// releaseUntracked frees the total slot of a request admitted without per-key state.
-func (l *restUIRateLimiter) releaseUntracked() {
-	l.mux.Lock()
-	defer l.mux.Unlock()
-	if l.totalActive > 0 {
-		l.totalActive--
-	}
+func (l *restUIRateLimiter) release(ipKey string, now time.Time) {
+	l.finish(ipKey, true, true, now)
 }
 
-func (l *restUIRateLimiter) release(ipKey string, now time.Time) {
+// finish frees what admit took: the per-key slot of a tracked request and the total slot of a capped one.
+func (l *restUIRateLimiter) finish(ipKey string, tracked, capped bool, now time.Time) {
 	l.mux.Lock()
 	defer l.mux.Unlock()
 
-	if l.totalActive > 0 {
+	if capped && l.totalActive > 0 {
 		l.totalActive--
+	}
+	if !tracked {
+		return
 	}
 	client := l.clients[ipKey]
 	if client == nil {
