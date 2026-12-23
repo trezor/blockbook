@@ -284,6 +284,8 @@ type httpTests struct {
 	status      int
 	contentType string
 	body        []string
+	// headers lists response headers to check; an empty value asserts the header is absent
+	headers map[string]string
 }
 
 type fiatTickerResponse struct {
@@ -322,6 +324,11 @@ func performHttpTests(tests []httpTests, t *testing.T, ts *httptest.Server) {
 			}
 			if resp.Header["Content-Type"][0] != tt.contentType {
 				t.Errorf("Content-Type = %v, want %v", resp.Header["Content-Type"][0], tt.contentType)
+			}
+			for k, v := range tt.headers {
+				if got := resp.Header.Get(k); got != v {
+					t.Errorf("%s = %q, want %q", k, got, v)
+				}
 			}
 			bb, err := io.ReadAll(resp.Body)
 			if err != nil {
@@ -1119,6 +1126,7 @@ func httpTestsBitcoinType(t *testing.T, ts *httptest.Server) {
 			body: []string{
 				`{"error":"Invalid data"}`,
 			},
+			headers: map[string]string{"Deprecation": sendTxGetDeprecatedAt},
 		},
 		{
 			name:        "apiSendTx POST",
@@ -1128,6 +1136,7 @@ func httpTestsBitcoinType(t *testing.T, ts *httptest.Server) {
 			body: []string{
 				`{"result":"9876"}`,
 			},
+			headers: map[string]string{"Deprecation": ""},
 		},
 		{
 			name:        "apiSendTx POST empty",

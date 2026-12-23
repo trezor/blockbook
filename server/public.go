@@ -236,7 +236,7 @@ func (s *PublicServer) ConnectFullPublicInterface() {
 		serveMux.HandleFunc(path+"api/v1/address/", s.jsonHandler(s.apiAddress, apiV1))
 		serveMux.HandleFunc(path+"api/v1/utxo/", s.jsonHandler(s.apiUtxo, apiV1))
 		serveMux.HandleFunc(path+"api/v1/block/", s.jsonHandler(s.apiBlock, apiV1))
-		serveMux.HandleFunc(path+"api/v1/sendtx/", s.jsonHandler(s.apiSendTx, apiV1))
+		serveMux.HandleFunc(path+"api/v1/sendtx/", s.sendTxHandler(apiV1))
 		serveMux.HandleFunc(path+"api/v1/estimatefee/", s.jsonHandler(s.apiEstimateFee, apiV1))
 	}
 	serveMux.HandleFunc(path+"api/block-index/", s.jsonHandler(s.apiBlockIndex, apiDefault))
@@ -250,7 +250,7 @@ func (s *PublicServer) ConnectFullPublicInterface() {
 	serveMux.HandleFunc(path+"api/utxo/", s.jsonHandler(s.apiUtxo, apiDefault))
 	serveMux.HandleFunc(path+"api/block/", s.jsonHandler(s.apiBlock, apiDefault))
 	serveMux.HandleFunc(path+"api/rawblock/", s.jsonHandler(s.apiBlockRaw, apiDefault))
-	serveMux.HandleFunc(path+"api/sendtx/", s.jsonHandler(s.apiSendTx, apiDefault))
+	serveMux.HandleFunc(path+"api/sendtx/", s.sendTxHandler(apiDefault))
 	serveMux.HandleFunc(path+"api/estimatefee/", s.jsonHandler(s.apiEstimateFee, apiDefault))
 	serveMux.HandleFunc(path+"api/balancehistory/", s.jsonHandler(s.apiBalanceHistory, apiDefault))
 	// v2 format
@@ -264,7 +264,7 @@ func (s *PublicServer) ConnectFullPublicInterface() {
 	serveMux.HandleFunc(path+"api/v2/utxo/", s.jsonHandler(s.apiUtxo, apiV2))
 	serveMux.HandleFunc(path+"api/v2/block/", s.jsonHandler(s.apiBlock, apiV2))
 	serveMux.HandleFunc(path+"api/v2/rawblock/", s.jsonHandler(s.apiBlockRaw, apiDefault))
-	serveMux.HandleFunc(path+"api/v2/sendtx/", s.jsonHandler(s.apiSendTx, apiV2))
+	serveMux.HandleFunc(path+"api/v2/sendtx/", s.sendTxHandler(apiV2))
 	serveMux.HandleFunc(path+"api/v2/estimatefee/", s.jsonHandler(s.apiEstimateFee, apiV2))
 	serveMux.HandleFunc(path+"api/v2/feestats/", s.jsonHandler(s.apiFeeStats, apiV2))
 	serveMux.HandleFunc(path+"api/v2/balancehistory/", s.jsonHandler(s.apiBalanceHistory, apiDefault))
@@ -1791,6 +1791,23 @@ func (s *PublicServer) apiFeeStats(r *http.Request, apiVersion int) (interface{}
 	return feeStats, err
 }
 
+// sendTxGetDeprecatedAt is the RFC 9745 Deprecation header value (2026-12-17T00:00:00Z) sent on
+// sendtx requests that carry the transaction in the URL instead of the POST body.
+const sendTxGetDeprecatedAt = "@1797465600"
+
+// sendTxHandler serves the REST sendtx routes. Passing the signed transaction in the URL path is
+// deprecated: it can leak the hex transaction (logs, proxies etc) and so such requests are flagged
+// with a Deprecation header ahead of removal.
+func (s *PublicServer) sendTxHandler(apiVersion int) func(w http.ResponseWriter, r *http.Request) {
+	handler := s.jsonHandler(s.apiSendTx, apiVersion)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Deprecation", sendTxGetDeprecatedAt)
+		}
+		handler(w, r)
+	}
+}
+
 type resultSendTransaction struct {
 	Result string `json:"result"`
 }
@@ -1811,8 +1828,8 @@ func (s *PublicServer) apiSendTx(r *http.Request, apiVersion int) (interface{}, 
 	var err error
 	var res resultSendTransaction
 	var hex string
-	s.metrics.ExplorerViews.With(common.Labels{"action": "api-sendtx"}).Inc()
 	if r.Method == http.MethodPost {
+		s.metrics.ExplorerViews.With(common.Labels{"action": "api-sendtx"}).Inc()
 		if r.ContentLength > maxSendTxBodyBytes {
 			return nil, api.NewAPIError("Tx blob too large", true)
 		}
@@ -1821,6 +1838,7 @@ func (s *PublicServer) apiSendTx(r *http.Request, apiVersion int) (interface{}, 
 			return nil, err
 		}
 	} else {
+		s.metrics.ExplorerViews.With(common.Labels{"action": "api-sendtx-get"}).Inc()
 		if i := strings.LastIndexByte(r.URL.Path, '/'); i > 0 {
 			hex = r.URL.Path[i+1:]
 		}
