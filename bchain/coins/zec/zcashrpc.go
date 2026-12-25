@@ -112,19 +112,36 @@ func (z *ZCashRPC) GetChainInfo() (*bchain.ChainInfo, error) {
 	}, nil
 }
 
+// rpcTx is a getblock verbosity 2 transaction with the V7 coinbase bundle.
+type rpcTx struct {
+	bchain.Tx
+	Coinbase *v7Coinbase `json:"coinbase"`
+}
+
+// rpcBlockV2 is the getblock verbosity 2 result.
+type rpcBlockV2 struct {
+	bchain.BlockHeader
+	Txs []rpcTx `json:"tx"`
+}
+
+func (b *rpcBlockV2) txs() []bchain.Tx {
+	txs := make([]bchain.Tx, len(b.Txs))
+	for i := range b.Txs {
+		txs[i] = b.Txs[i].Tx
+		addV7CoinbaseInput(&txs[i], b.Txs[i].Coinbase)
+	}
+	return txs
+}
+
 // GetBlock returns block with given hash.
 func (z *ZCashRPC) GetBlock(hash string, height uint32) (*bchain.Block, error) {
-	type rpcBlock struct {
-		bchain.BlockHeader
-		Txs []bchain.Tx `json:"tx"`
-	}
 	type resGetBlockV1 struct {
 		Error  *bchain.RPCError `json:"error"`
 		Result bchain.BlockInfo `json:"result"`
 	}
 	type resGetBlockV2 struct {
 		Error  *bchain.RPCError `json:"error"`
-		Result rpcBlock         `json:"result"`
+		Result rpcBlockV2       `json:"result"`
 	}
 
 	var err error
@@ -170,7 +187,7 @@ func (z *ZCashRPC) GetBlock(hash string, height uint32) (*bchain.Block, error) {
 
 	block := &bchain.Block{
 		BlockHeader: resV2.Result.BlockHeader,
-		Txs:         resV2.Result.Txs,
+		Txs:         resV2.Result.txs(),
 	}
 
 	// transactions fetched in block with verbosity 2 do not contain txids, so we need to get it separately

@@ -1,6 +1,8 @@
 package zec
 
 import (
+	"encoding/json"
+
 	"github.com/martinboehm/btcd/wire"
 	"github.com/martinboehm/btcutil/chaincfg"
 	"github.com/trezor/blockbook/bchain"
@@ -94,4 +96,41 @@ func (p *ZCashParser) PackTx(tx *bchain.Tx, height uint32, blockTime int64) ([]b
 // UnpackTx unpacks transaction from protobuf byte array
 func (p *ZCashParser) UnpackTx(buf []byte) (*bchain.Tx, uint32, error) {
 	return p.baseparser.UnpackTx(buf)
+}
+
+// v7Coinbase is the coinbase bundle Zebra reports for a V7 (NU8) coinbase transaction.
+type v7Coinbase struct {
+	CoinbaseData string `json:"coinbaseData"`
+}
+
+// addV7CoinbaseInput gives a V7 coinbase, which has an empty vin, the coinbase input
+// that earlier versions have, so the rest of Blockbook still recognizes it.
+func addV7CoinbaseInput(tx *bchain.Tx, cb *v7Coinbase) {
+	if cb == nil || len(tx.Vin) != 0 {
+		return
+	}
+	data := cb.CoinbaseData
+	if data == "" {
+		// Coinbase must be non-empty to mark the input as a coinbase
+		data = "00"
+	}
+	tx.Vin = []bchain.Vin{{Coinbase: data}}
+}
+
+// ParseTxFromJson parses JSON message containing transaction and returns Tx struct
+func (p *ZCashParser) ParseTxFromJson(msg json.RawMessage) (*bchain.Tx, error) {
+	tx, err := p.BitcoinLikeParser.ParseTxFromJson(msg)
+	if err != nil {
+		return nil, err
+	}
+	if len(tx.Vin) == 0 {
+		var v struct {
+			Coinbase *v7Coinbase `json:"coinbase"`
+		}
+		if err := json.Unmarshal(msg, &v); err != nil {
+			return nil, err
+		}
+		addV7CoinbaseInput(tx, v.Coinbase)
+	}
+	return tx, nil
 }

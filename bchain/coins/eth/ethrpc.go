@@ -865,7 +865,7 @@ func (b *EthereumRPC) InitializeMempool(addrDescForOutpoint bchain.AddrDescForOu
 		if err == nil {
 			break
 		}
-		glog.Error("GetMempoolTransaction ", err)
+		glog.Warning("GetMempoolTransaction ", err)
 		time.Sleep(time.Second * 5)
 	}
 
@@ -2587,7 +2587,7 @@ func (b *EthereumRPC) SendRawTransaction(hex string, disableAlternativeRPC bool)
 	duration := time.Since(start).Round(time.Millisecond)
 	b.observeSendTxPath(path, retErr)
 	if retErr != nil {
-		glog.Errorf("eth_sendRawTransaction to the primary RPC rejected %s after %v: %v", decoded, duration, retErr)
+		glog.Warningf("eth_sendRawTransaction to the primary RPC rejected %s after %v: %v", decoded, duration, retErr)
 		return txid, retErr
 	}
 	glog.Infof("eth_sendRawTransaction to the primary RPC accepted %s as txid %s in %v", decoded, txid, duration)

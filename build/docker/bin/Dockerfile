@@ -47,13 +47,18 @@ RUN echo -n "GO version: " && go version
 RUN echo -n "GOPATH: " && echo $GOPATH
 
 # install rocksdb
-RUN cd /opt && git clone -b $ROCKSDB_VERSION --depth 1 https://github.com/facebook/rocksdb.git \
-    && test "$(git -C /opt/rocksdb rev-parse HEAD)" = "ae8fb3e5000e46d8d4c9dbf3a36019c0aaceebff"
+# Clone, build and prune happen in one layer so the ~5.5 GB source and object tree never reaches the image;
+# only the headers and the static library (debug info stripped) stay in /opt/rocksdb for CGO_* above.
 # RocksDB must not detect jemalloc: it would link ldb and sst_dump against libjemalloc.so and the package
 # would stop installing with a bare dpkg -i. The Blockbook binary links the static archive instead.
-RUN cd /opt/rocksdb && ROCKSDB_DISABLE_JEMALLOC=1 CFLAGS=-fPIC CXXFLAGS=-fPIC PORTABLE=$PORTABLE_ROCKSDB DISABLE_WARNING_AS_ERROR=1 make -j 4 release
-RUN strip /opt/rocksdb/ldb /opt/rocksdb/sst_dump && \
-    cp /opt/rocksdb/ldb /opt/rocksdb/sst_dump /build
+RUN git clone -b $ROCKSDB_VERSION --depth 1 https://github.com/facebook/rocksdb.git /tmp/rocksdb \
+    && test "$(git -C /tmp/rocksdb rev-parse HEAD)" = "ae8fb3e5000e46d8d4c9dbf3a36019c0aaceebff" \
+    && cd /tmp/rocksdb \
+    && ROCKSDB_DISABLE_JEMALLOC=1 CFLAGS=-fPIC CXXFLAGS=-fPIC PORTABLE=$PORTABLE_ROCKSDB DISABLE_WARNING_AS_ERROR=1 make -j 4 release \
+    && strip ldb sst_dump && cp ldb sst_dump /build \
+    && mkdir -p /opt/rocksdb && cp -r include librocksdb.a /opt/rocksdb/ \
+    && strip --strip-debug /opt/rocksdb/librocksdb.a \
+    && cd / && rm -rf /tmp/rocksdb
 
 # pre-load depencencies
 RUN \

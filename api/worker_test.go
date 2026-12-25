@@ -1055,3 +1055,16 @@ func TestGetTronFeesSat(t *testing.T) {
 		})
 	}
 }
+
+// TestEstimateFeeRejectsNegativeBlocks covers the websocket estimateFee request, which passes its blocks
+// unchecked: a negative value indexed the fee caches out of range and panicked the handler.
+func TestEstimateFeeRejectsNegativeBlocks(t *testing.T) {
+	w := &Worker{}
+	for _, conservative := range []bool{true, false} {
+		_, err := w.EstimateFee(-1, conservative)
+		require.Error(t, err)
+		var apiErr *APIError
+		require.ErrorAs(t, err, &apiErr)
+		require.True(t, apiErr.Public)
+	}
+}

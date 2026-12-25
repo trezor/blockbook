@@ -83,6 +83,16 @@ func debugErrorText(format string, a ...interface{}) string {
 	return common.RedactURLs(fmt.Sprintf(format, a...))
 }
 
+// notFoundError is returned by a handler when no resource exists at the requested path; the
+// wrappers report it as a public error with status 404 instead of the generic 400/500 mapping.
+type notFoundError struct {
+	text string
+}
+
+func (e *notFoundError) Error() string {
+	return e.text
+}
+
 func (s *htmlTemplates[TD]) jsonHandler(handler func(r *http.Request, apiVersion int) (interface{}, error), apiVersion int) func(w http.ResponseWriter, r *http.Request) {
 	type jsonError struct {
 		Text       string `json:"error"`
@@ -108,8 +118,8 @@ func (s *htmlTemplates[TD]) jsonHandler(handler func(r *http.Request, apiVersion
 				w.WriteHeader(e.HTTPStatus)
 			}
 			err = json.NewEncoder(w).Encode(data)
-			if err != nil {
-				glog.Warning("json encode ", err)
+			if err != nil && !clientGone(r, err) {
+				glog.Warning(handlerName, " json encode ", err)
 			}
 			if s.metrics != nil {
 				s.metrics.ExplorerPendingRequests.With((common.Labels{"method": handlerName})).Dec()
@@ -120,7 +130,9 @@ func (s *htmlTemplates[TD]) jsonHandler(handler func(r *http.Request, apiVersion
 		}
 		data, err = handler(r, apiVersion)
 		if err != nil || data == nil {
-			if apiErr, ok := err.(*api.APIError); ok {
+			if nfErr, ok := err.(*notFoundError); ok {
+				data = jsonError{nfErr.text, http.StatusNotFound}
+			} else if apiErr, ok := err.(*api.APIError); ok {
 				// the client sees this text on both branches, so it must not carry a backend URL
 				text := api.RedactAPIError(apiErr).Error()
 				if apiErr.Public {
@@ -152,6 +164,7 @@ func (s *htmlTemplates[TD]) htmlTemplateHandler(handler func(w http.ResponseWrit
 		var t tpl
 		var data *TD
 		var err error
+		status := http.StatusOK
 		defer func() {
 			if e := recover(); e != nil {
 				glog.Error(handlerName, " recovered from panic: ", e)
@@ -170,9 +183,11 @@ func (s *htmlTemplates[TD]) htmlTemplateHandler(handler func(w http.ResponseWrit
 				// return 500 Internal Server Error with errorInternalTpl
 				if t == errorInternalTpl {
 					w.WriteHeader(http.StatusInternalServerError)
+				} else if status != http.StatusOK {
+					w.WriteHeader(status)
 				}
-				if err := s.templates[t].ExecuteTemplate(w, "base.html", data); err != nil {
-					glog.Error(err)
+				if err := s.templates[t].ExecuteTemplate(w, "base.html", data); err != nil && !clientGone(r, err) {
+					glog.Error(handlerName, " template error: ", err)
 				}
 			}
 			if s.metrics != nil {
@@ -188,7 +203,11 @@ func (s *htmlTemplates[TD]) htmlTemplateHandler(handler func(w http.ResponseWrit
 			s.templates = s.parseTemplates()
 		}
 		t, data, err = handler(w, r)
-		if err != nil || (data == nil && t != noTpl) {
+		if nfErr, ok := err.(*notFoundError); ok {
+			t = errorTpl
+			status = http.StatusNotFound
+			data = s.newTemplateDataWithError(&api.APIError{Text: nfErr.text, Public: true}, r)
+		} else if err != nil || (data == nil && t != noTpl) {
 			t = errorInternalTpl
 			if apiErr, ok := err.(*api.APIError); ok {
 				data = s.newTemplateDataWithError(api.RedactAPIError(apiErr), r)
