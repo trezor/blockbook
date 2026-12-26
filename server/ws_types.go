@@ -19,6 +19,8 @@ type WsRes struct {
 	Data interface{} `json:"data" ts_doc:"Payload of the response, structure depends on the request."`
 	// release, if non-nil, is invoked exactly once when this response leaves the out pipeline
 	release func()
+	// encoded, if non-nil, is the complete message to write instead of marshalling Data
+	encoded []byte
 }
 
 type resultError struct {
