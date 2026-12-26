@@ -16,10 +16,12 @@
 Officially supported platform is **Debian Linux** and **AMD64** architecture.
 
 Memory and disk requirements for initial synchronization of **Bitcoin mainnet** are around 32 GB RAM and over 180 GB of disk space. After initial synchronization, fully synchronized instance uses about 10 GB RAM.
-Other coins should have lower requirements, depending on the size of their block chain. Note that fast SSD disks are highly
+Other coins should have lower requirements, depending on the size of their blockchain. Note that fast SSD disks are highly
 recommended.
 
 User installation guide is [here](<https://wiki.trezor.io/User_manual:Running_a_local_instance_of_Trezor_Wallet_backend_(Blockbook)>).
+
+Using Docker image is described [here](/docs/docker.md).
 
 Developer build guide is [here](/docs/build.md).
 
