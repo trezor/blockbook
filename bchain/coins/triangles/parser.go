@@ -11,7 +11,11 @@ import (
 
 	"github.com/martinboehm/btcd/chaincfg/chainhash"
 	"github.com/martinboehm/btcd/wire"
+	"github.com/martinboehm/btcutil"
+	"github.com/martinboehm/btcutil/base58"
 	"github.com/martinboehm/btcutil/chaincfg"
+	"github.com/martinboehm/btcutil/hdkeychain"
+	"github.com/martinboehm/btcutil/txscript"
 	"github.com/trezor/blockbook/bchain"
 	"github.com/trezor/blockbook/bchain/coins/btc"
 )
@@ -22,6 +26,7 @@ var mainNet = func() chaincfg.Params {
 	p.Net = 0x05223570
 	p.PubKeyHashAddrID = []byte{65}
 	p.ScriptHashAddrID = []byte{28}
+	p.Bech32HRPSegwit = ""
 	return p
 }()
 
@@ -32,7 +37,56 @@ type parser struct {
 func newParser(c *btc.Configuration) *parser {
 	p := btc.NewBitcoinLikeParser(&mainNet, c)
 	p.AmountDecimalPoint = 6
+	legacyOutputScriptToAddresses := p.OutputScriptToAddressesFunc
+	p.OutputScriptToAddressesFunc = func(script []byte) ([]string, bool, error) {
+		// Classic has no SegWit or Taproot. Preserve the raw script without
+		// inventing a Bitcoin address for a witness-shaped TRI output.
+		if txscript.IsWitnessProgram(script) {
+			return []string{}, false, nil
+		}
+		return legacyOutputScriptToAddresses(script)
+	}
 	return &parser{p}
+}
+
+// GetAddrDescFromAddress accepts only Classic mainnet Base58Check addresses.
+// btcutil.DecodeAddress recognizes versions from all registered networks.
+func (p *parser) GetAddrDescFromAddress(address string) (bchain.AddressDescriptor, error) {
+	if len(address) != 34 {
+		return nil, errors.New("triangles: expected mainnet Base58Check address")
+	}
+	payload, version, err := base58.CheckDecode(address, mainNet.AddressMagicLen, mainNet.Base58CksumHasher)
+	if err != nil || len(payload) != 20 {
+		return nil, errors.New("triangles: invalid Base58Check address")
+	}
+	var decoded btcutil.Address
+	switch {
+	case bytes.Equal(version, mainNet.PubKeyHashAddrID):
+		decoded, err = btcutil.NewAddressPubKeyHash(payload, &mainNet)
+	case bytes.Equal(version, mainNet.ScriptHashAddrID):
+		decoded, err = btcutil.NewAddressScriptHashFromHash(payload, &mainNet)
+	default:
+		return nil, errors.New("triangles: unexpected mainnet address version")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return txscript.PayToAddrScript(decoded)
+}
+
+// ParseXpub limits BitcoinLikeParser's descriptor support to TRI's legacy
+// BIP44 P2PKH public derivation. An xpub cannot attest its original coin path.
+func (p *parser) ParseXpub(xpub string) (*bchain.XpubDescriptor, error) {
+	descriptor, err := p.BitcoinLikeParser.ParseXpub(xpub)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := descriptor.ExtKey.(*hdkeychain.ExtendedKey)
+	if !ok || key.IsPrivate() || key.Version() != binary.BigEndian.Uint32(mainNet.HDPublicKeyID[:]) ||
+		descriptor.Type != bchain.P2PKH || descriptor.Bip != "44" {
+		return nil, errors.New("triangles: expected legacy BIP44 public descriptor")
+	}
+	return descriptor, nil
 }
 
 // readTx skips nTime only for btcd's legacy decoder. Hash the complete
@@ -136,5 +190,19 @@ func (p *parser) PackTx(tx *bchain.Tx, height uint32, blockTime int64) ([]byte, 
 }
 
 func (p *parser) UnpackTx(buf []byte) (*bchain.Tx, uint32, error) {
-	return p.BaseParser.UnpackTx(buf)
+	tx, height, err := p.BaseParser.UnpackTx(buf)
+	if err != nil {
+		return nil, 0, err
+	}
+	// BaseParser defaults Time to Blocktime. TRI serializes an independent
+	// nTime after the version, which is preserved in the cached raw hex.
+	if len(tx.Hex) < 16 {
+		return nil, 0, errors.New("triangles: missing cached timestamp")
+	}
+	timestamp, err := hex.DecodeString(tx.Hex[8:16])
+	if err != nil {
+		return nil, 0, err
+	}
+	tx.Time = int64(binary.LittleEndian.Uint32(timestamp))
+	return tx, height, nil
 }
