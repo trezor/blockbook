@@ -3,6 +3,7 @@ package btc
 import (
 	"fmt"
 	"math/big"
+	"net/http"
 	"sync"
 	"time"
 
@@ -11,6 +12,11 @@ import (
 	"github.com/trezor/blockbook/bchain"
 	"github.com/trezor/blockbook/common"
 )
+
+// feeHTTPClient bounds each poll, including reading the body. Every provider polls
+// from a single goroutine, so a request that never finishes would stop all further
+// polls; http.DefaultClient has no timeout.
+var feeHTTPClient = &http.Client{Timeout: 5 * time.Second}
 
 type alternativeFeeProviderFee struct {
 	blocks   int

@@ -189,7 +189,7 @@ func (p *mempoolSpaceBlockFeeProvider) getData(res interface{}) error {
 	if err != nil {
 		return err
 	}
-	httpRes, err := http.DefaultClient.Do(httpReq)
+	httpRes, err := feeHTTPClient.Do(httpReq)
 	if httpRes != nil {
 		defer httpRes.Body.Close()
 	}
