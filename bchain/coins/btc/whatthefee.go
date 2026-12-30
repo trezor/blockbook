@@ -49,7 +49,6 @@ func NewWhatTheFee(chain bchain.BlockChain, params string, metrics *common.Metri
 	if p.params.URL == "" || p.params.PeriodSeconds == 0 {
 		return nil, errors.New("NewWhatTheFee: Missing parameters")
 	}
-	p.chain = chain
 	go p.whatTheFeeDownloader()
 	return &p, nil
 }
@@ -57,19 +56,13 @@ func NewWhatTheFee(chain bchain.BlockChain, params string, metrics *common.Metri
 func (p *whatTheFeeProvider) whatTheFeeDownloader() {
 	period := time.Duration(p.params.PeriodSeconds) * time.Second
 	timer := time.NewTimer(period)
-	counter := 0
 	for {
 		var data whatTheFeeServiceResult
 		err := p.whatTheFeeGetData(&data)
 		if err != nil {
 			glog.Error("whatTheFeeGetData ", err)
 		} else {
-			if p.whatTheFeeProcessData(&data) {
-				if counter%60 == 0 {
-					p.compareToDefault()
-				}
-				counter++
-			}
+			p.whatTheFeeProcessData(&data)
 		}
 		<-timer.C
 		timer.Reset(period)

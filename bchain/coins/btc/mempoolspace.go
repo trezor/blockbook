@@ -44,31 +44,19 @@ func NewMempoolSpaceFee(chain bchain.BlockChain, params string, metrics *common.
 	if p.params.URL == "" || p.params.PeriodSeconds == 0 {
 		return nil, errors.New("NewMempoolSpaceFee: Missing parameters")
 	}
-	p.chain = chain
 	go p.mempoolSpaceFeeDownloader()
 	return p, nil
 }
 
 func (p *mempoolSpaceFeeProvider) mempoolSpaceFeeDownloader() {
-	period := time.Duration(p.params.PeriodSeconds) * time.Second
-	timer := time.NewTimer(period)
-	counter := 0
-	for {
+	pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
 		var data mempoolSpaceFeeResult
-		err := p.mempoolSpaceFeeGetData(&data)
-		if err != nil {
+		if err := p.mempoolSpaceFeeGetData(&data); err != nil {
 			glog.Error("mempoolSpaceFeeGetData ", err)
-		} else {
-			if p.mempoolSpaceFeeProcessData(&data) {
-				if counter%60 == 0 {
-					p.compareToDefault()
-				}
-				counter++
-			}
+			return false
 		}
-		<-timer.C
-		timer.Reset(period)
-	}
+		return p.mempoolSpaceFeeProcessData(&data)
+	})
 }
 
 func (p *mempoolSpaceFeeProvider) mempoolSpaceFeeProcessData(data *mempoolSpaceFeeResult) bool {
@@ -122,7 +110,7 @@ func (p *mempoolSpaceFeeProvider) mempoolSpaceFeeGetData(res interface{}) error 
 	if err != nil {
 		return err
 	}
-	httpRes, err := http.DefaultClient.Do(httpReq)
+	httpRes, err := feeProviderHTTPClient.Do(httpReq)
 	if httpRes != nil {
 		defer httpRes.Body.Close()
 	}

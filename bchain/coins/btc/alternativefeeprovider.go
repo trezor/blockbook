@@ -1,16 +1,22 @@
 package btc
 
 import (
-	"fmt"
 	"math/big"
+	"net/http"
 	"sync"
 	"time"
 
-	"github.com/golang/glog"
 	"github.com/juju/errors"
-	"github.com/trezor/blockbook/bchain"
 	"github.com/trezor/blockbook/common"
 )
+
+// feeProviderHTTPClient bounds each poll, so a blackholed provider (e.g. an IP ban
+// dropping SYNs) cannot stall the poll loop for the OS connect timeout.
+var feeProviderHTTPClient = &http.Client{Timeout: common.AlternativeFeeHTTPTimeout}
+
+// maxPollBackoff stays below estimateFee's 10 min staleness limit,
+// so the first poll after an outage still lands before the fees expire.
+const maxPollBackoff = 5 * time.Minute
 
 type alternativeFeeProviderFee struct {
 	blocks   int
@@ -20,7 +26,6 @@ type alternativeFeeProviderFee struct {
 type alternativeFeeProvider struct {
 	fees                           []alternativeFeeProviderFee
 	lastSync                       time.Time
-	chain                          bchain.BlockChain
 	mux                            sync.Mutex
 	fallbackFeePerKBIfNotAvailable int
 	metrics                        *common.Metrics
@@ -34,27 +39,32 @@ func (p *alternativeFeeProvider) observeRequest(status string) {
 	p.metrics.AlternativeFeeProviderRequests.With(common.Labels{"provider": p.name, "status": status}).Inc()
 }
 
-type alternativeFeeProviderInterface interface {
-	compareToDefault()
-	estimateFee(blocks int) (big.Int, error)
+// pollLoop calls poll forever, backing off exponentially on consecutive failures
+// so that a rate-limiting provider (429) is not hammered into banning us.
+func pollLoop(period time.Duration, poll func() bool) {
+	failures := 0
+	for {
+		if poll() {
+			failures = 0
+		} else {
+			failures++
+		}
+		time.Sleep(nextPollDelay(period, failures))
+	}
 }
 
-func (p *alternativeFeeProvider) compareToDefault() {
-	output := ""
-	for _, fee := range p.fees {
-		conservative, err := p.chain.(*BitcoinRPC).blockchainEstimateSmartFee(fee.blocks, true)
-		if err != nil {
-			glog.Error(err)
-			return
-		}
-		economical, err := p.chain.(*BitcoinRPC).blockchainEstimateSmartFee(fee.blocks, false)
-		if err != nil {
-			glog.Error(err)
-			return
-		}
-		output += fmt.Sprintf("Blocks %d: alternative %d, conservative %s, economical %s\n", fee.blocks, fee.feePerKB, conservative.String(), economical.String())
+// nextPollDelay doubles period per consecutive failure, capped at maxPollBackoff (or period if longer).
+func nextPollDelay(period time.Duration, failures int) time.Duration {
+	limit := max(maxPollBackoff, period)
+	delay := period
+	for i := 0; i < failures && delay < limit; i++ {
+		delay *= 2
 	}
-	glog.Info("alternativeFeeProviderCompareToDefault\n", output)
+	return min(delay, limit)
+}
+
+type alternativeFeeProviderInterface interface {
+	estimateFee(blocks int) (big.Int, error)
 }
 
 func (p *alternativeFeeProvider) estimateFee(blocks int) (big.Int, error) {

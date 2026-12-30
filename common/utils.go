@@ -11,6 +11,10 @@ import (
 	"github.com/juju/errors"
 )
 
+// AlternativeFeeHTTPTimeout bounds every request to an external fee provider, BTC and EVM alike,
+// so a blackholed provider cannot stall the callers waiting on it.
+const AlternativeFeeHTTPTimeout = 5 * time.Second
+
 // TickAndDebounce calls function f on trigger channel or with tickTime period (whatever is sooner) with debounce
 func TickAndDebounce(tickTime time.Duration, debounceTime time.Duration, trigger chan struct{}, f func()) {
 	timer := time.NewTimer(tickTime)

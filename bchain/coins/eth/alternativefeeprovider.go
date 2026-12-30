@@ -30,7 +30,7 @@ type feeProviderParams struct {
 // feeHTTPClient bounds each on-demand fetch so a blackholed connection (accepted,
 // headers never sent) can't hold the coalesced estimateFee callers for more than
 // a few seconds; http.DefaultClient has no timeout.
-var feeHTTPClient = &http.Client{Timeout: 5 * time.Second}
+var feeHTTPClient = &http.Client{Timeout: common.AlternativeFeeHTTPTimeout}
 
 // feeFetchRetryDelay is the floor for pacing upstream retries after a failed
 // fetch (the effective delay is max of this and the ttl, so the documented

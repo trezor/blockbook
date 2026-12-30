@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestMempoolSpacePreciseFeeProvider(t *testing.T) *mempoolSpacePreciseFeeProvider {
@@ -203,6 +204,27 @@ func Test_mempoolSpacePreciseFeeProviderInvalidPeriodSeconds(t *testing.T) {
 		expectedSubstring := "Missing periodSeconds"
 		if !strings.Contains(err.Error(), expectedSubstring) {
 			t.Errorf("expected error message to contain %q, got: %v", expectedSubstring, err)
+		}
+	}
+}
+
+func Test_nextPollDelay(t *testing.T) {
+	tests := []struct {
+		period   time.Duration
+		failures int
+		want     time.Duration
+	}{
+		{time.Minute, 0, time.Minute},
+		{time.Minute, 1, 2 * time.Minute},
+		{time.Minute, 2, 4 * time.Minute},
+		{time.Minute, 3, maxPollBackoff},
+		{time.Minute, 1000, maxPollBackoff},
+		{20 * time.Second, 3, 160 * time.Second},
+		{10 * time.Minute, 5, 10 * time.Minute},
+	}
+	for _, tt := range tests {
+		if got := nextPollDelay(tt.period, tt.failures); got != tt.want {
+			t.Errorf("nextPollDelay(%v, %d) = %v, want %v", tt.period, tt.failures, got, tt.want)
 		}
 	}
 }

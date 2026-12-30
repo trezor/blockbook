@@ -71,7 +71,6 @@ func NewMempoolSpaceBlockFee(chain bchain.BlockChain, params string, metrics *co
 		return nil, err
 	}
 
-	p.chain = chain
 	p.metrics = metrics
 	p.name = "mempoolspaceblock"
 	go p.downloader()
@@ -113,25 +112,14 @@ func NewMempoolSpaceBlockFeeProviderFromParamsWithoutChain(params mempoolSpaceBl
 }
 
 func (p *mempoolSpaceBlockFeeProvider) downloader() {
-	period := time.Duration(p.params.PeriodSeconds) * time.Second
-	timer := time.NewTimer(period)
-	counter := 0
-	for {
+	pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
 		var data []mempoolSpaceBlockFeeResult
-		err := p.getData(&data)
-		if err != nil {
+		if err := p.getData(&data); err != nil {
 			glog.Error("getData ", err)
-		} else {
-			if p.processData(&data) {
-				if counter%60 == 0 {
-					p.compareToDefault()
-				}
-				counter++
-			}
+			return false
 		}
-		<-timer.C
-		timer.Reset(period)
-	}
+		return p.processData(&data)
+	})
 }
 
 func (p *mempoolSpaceBlockFeeProvider) processData(data *[]mempoolSpaceBlockFeeResult) bool {
@@ -189,7 +177,7 @@ func (p *mempoolSpaceBlockFeeProvider) getData(res interface{}) error {
 	if err != nil {
 		return err
 	}
-	httpRes, err := http.DefaultClient.Do(httpReq)
+	httpRes, err := feeProviderHTTPClient.Do(httpReq)
 	if httpRes != nil {
 		defer httpRes.Body.Close()
 	}
