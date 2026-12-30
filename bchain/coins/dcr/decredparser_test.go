@@ -4,9 +4,13 @@ package dcr
 
 import (
 	"encoding/hex"
+	"errors"
+	"io"
 	"math/big"
+	"net/http"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/trezor/blockbook/bchain"
@@ -549,4 +553,39 @@ func TestPackAndUnpack(t *testing.T) {
 		})
 	}
 
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// dcrd returns feerate in DCR/kB; truncating it to an integer turned every real estimate into 0.
+func TestEstimateSmartFee(t *testing.T) {
+	for _, tt := range []struct {
+		result string
+		want   string // empty means ErrNoFeeEstimate
+	}{
+		{`{"feerate":0.0001,"blocks":2}`, "10000"},
+		{`{"feerate":1e-05,"blocks":2}`, "1000"},
+		{`{"feerate":0,"blocks":2}`, ""},
+		{`{"feerate":-1,"blocks":2}`, ""},
+		{`{"feerate":0.0001,"errors":["Insufficient data"],"blocks":0}`, ""},
+	} {
+		d := &DecredRPC{
+			BitcoinRPC: &btc.BitcoinRPC{BaseChain: &bchain.BaseChain{Parser: mainnetParser}},
+			client: http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				body := `{"result":` + tt.result + `,"error":null,"id":1}`
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})},
+			rpcURL: "http://backend",
+		}
+		fee, err := d.EstimateSmartFee(2, true)
+		if tt.want == "" {
+			if !errors.Is(err, bchain.ErrNoFeeEstimate) {
+				t.Errorf("%s: fee = %s, err = %v, want ErrNoFeeEstimate", tt.result, fee.String(), err)
+			}
+		} else if err != nil || fee.String() != tt.want {
+			t.Errorf("%s: fee = %s, err = %v, want %s", tt.result, fee.String(), err, tt.want)
+		}
+	}
 }
