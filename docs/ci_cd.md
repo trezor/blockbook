@@ -2,10 +2,19 @@
 
 ## GitHub Actions Workflows
 
-The repository currently uses two main workflows:
+The repository currently uses these workflows:
 
 - `testing.yml` for automated test checks on pushes and pull requests
 - `deploy.yml` for manual self-hosted build/deploy runs (shown in GitHub Actions as `Build / Deploy`)
+- `check-policy-bot.yml` validates `.policy.yml` when it changes
+
+## Merge Policy (policy-bot)
+
+`.policy.yml` is enforced by [policy-bot](https://github.com/palantir/policy-bot) as a required status check.
+Fork PRs need 2 GitHub review approvals from users with write access, dismissed on every push. Same-repository
+PRs get no extra requirement from policy-bot; branch protection still applies. Changes to `.policy.yml` or
+`check-policy-bot.yml` need at least 2 approvals: one from `trezor/security-policy-bot` and one from `trezor/admins`,
+by two different people, dismissed on every push.
 
 ## Testing Workflow
 
