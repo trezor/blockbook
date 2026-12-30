@@ -546,6 +546,15 @@ func httpTestsBitcoinType(t *testing.T, ts *httptest.Server) {
 			},
 		},
 		{
+			name:        "apiIndex status alias",
+			r:           newGetRequest(ts.URL + "/api/status"),
+			status:      http.StatusOK,
+			contentType: "application/json; charset=utf-8",
+			body: []string{
+				`{"blockbook":{"coin":"Fakecoin"`,
+			},
+		},
+		{
 			name:        "apiIndex v2 alias",
 			r:           newGetRequest(ts.URL + "/api/v2/"),
 			status:      http.StatusOK,

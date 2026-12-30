@@ -176,6 +176,7 @@ func NewPublicServer(binding string, certFiles string, db *db.RocksDB, chain bch
 	// index pages match only their exact paths; the subtree patterns catch every unmatched path
 	serveMux.HandleFunc(publicPath(path, "{$}"), s.htmlTemplateHandler(s.explorerIndex))
 	serveMux.HandleFunc(publicPath(path, "api/{$}"), s.jsonHandler(s.apiIndex, apiV2))
+	serveMux.HandleFunc(publicPath(path, "api/status"), s.jsonHandler(s.apiIndex, apiV2))
 	serveMux.HandleFunc(publicPath(path, "api/v1/{$}"), s.jsonHandler(s.apiIndex, apiV2))
 	serveMux.HandleFunc(publicPath(path, "api/v2/{$}"), s.jsonHandler(s.apiIndex, apiV2))
 	serveMux.HandleFunc(path, s.htmlTemplateHandler(s.explorerNotFound))
