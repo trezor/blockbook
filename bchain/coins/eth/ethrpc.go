@@ -1740,8 +1740,11 @@ func (b *EthereumRPC) getInternalDataForBlock(ctx context.Context, blockHash str
 			d := &data[i]
 			if r.Type == "CREATE" || r.Type == "CREATE2" {
 				d.Type = bchain.CREATE
-				d.Contract = r.To
-				contracts = append(contracts, *b.getCreationContractInfo(d.Contract, blockHeight))
+				// a failed creation deploys nothing, yet some backends report the zero address as its to
+				if r.Error == "" {
+					d.Contract = r.To
+					contracts = append(contracts, *b.getCreationContractInfo(d.Contract, blockHeight))
+				}
 			} else if r.Type == "SELFDESTRUCT" {
 				d.Type = bchain.SELFDESTRUCT
 			}
