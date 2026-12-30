@@ -19,10 +19,10 @@
         "package_name": "backend-ethereum-archive-consensus",
         "package_revision": "satoshilabs-1",
         "system_user": "ethereum",
-        "version": "7.3.1",
-        "binary_url": "https://github.com/OffchainLabs/prysm/releases/download/v7.3.1/beacon-chain-v7.3.1-linux-amd64",
+        "version": "7.4.0",
+        "binary_url": "https://github.com/OffchainLabs/prysm/releases/download/v7.4.0/beacon-chain-v7.4.0-linux-amd64",
         "verification_type": "sha256",
-        "verification_source": "4e740bd2eabc98863607c649062f2e8720d4e12ccab28fc59ec6e84cbc90da3e",
+        "verification_source": "aa2831ca12b1793398fc063f0274b56fbf698b7179996650a0e846969ffaef78",
         "extract_command": "mv ${ARCHIVE} backend/beacon-chain && chmod +x backend/beacon-chain && echo",
         "exclude_files": [],
         "exec_command_template": "/bin/sh -c '{{.Env.BackendInstallPath}}/{{.Coin.Alias}}/beacon-chain --mainnet --accept-terms-of-use --semi-supernode --execution-endpoint=http://localhost:{{.Ports.BackendAuthRpc}} --grpc-gateway-port=7516 --rpc-port=7517 --monitoring-port=7518 --p2p-tcp-port=3516 --p2p-udp-port=2516 --datadir={{.Env.BackendDataPath}}/{{.Coin.Alias}}/backend --jwt-secret={{.Env.BackendDataPath}}/ethereum_archive/backend/erigon/jwt.hex 2>>{{.Env.BackendDataPath}}/{{.Coin.Alias}}/backend/{{.Coin.Alias}}.log'",
@@ -36,8 +36,8 @@
         "client_config_file": "",
         "platforms": {
             "arm64": {
-                "binary_url": "https://github.com/OffchainLabs/prysm/releases/download/v7.3.1/beacon-chain-v7.3.1-linux-arm64",
-                "verification_source": "b8afffb44dee8b5d04719ec0c9733782895110618db6c45c9ee351df30b678ed"
+                "binary_url": "https://github.com/OffchainLabs/prysm/releases/download/v7.4.0/beacon-chain-v7.4.0-linux-arm64",
+                "verification_source": "1e1ffd33d912b2d0ef776ddfd43e086c68a5c2f50271103c4b90a04eaa1678d0"
             }
         }
     },
