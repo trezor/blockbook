@@ -25,7 +25,7 @@ func TestGetEthereumTokensTransfers_KeepsTransferWhenContractInfoFails(t *testin
 	}
 	addresses := map[string]struct{}{}
 
-	tokens := w.getEthereumTokensTransfers(transfers, addresses)
+	tokens := w.getEthereumTokensTransfers(transfers, addresses, false)
 
 	require.Len(t, tokens, 2)
 	byContract := map[string]TokenTransfer{}

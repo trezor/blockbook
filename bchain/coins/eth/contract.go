@@ -409,6 +409,10 @@ func contractGetTransfersFromTx(tx *bchain.RpcTransaction) (bchain.TokenTransfer
 		if err != nil {
 			return nil, err
 		}
+		// only the sender can be trusted as the owner; an operator's transfer shows once mined
+		if !strings.EqualFold(from, EIP55AddressFromAddress(tx.From)) {
+			return r, nil
+		}
 		to, err := addressFromPaddedHex(tx.Payload[10+64 : 10+128])
 		if err != nil {
 			return nil, err
