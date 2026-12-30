@@ -113,9 +113,11 @@ func (p *infuraFeeProvider) fetchFees() (*bchain.Eip1559Fees, error) {
 	return infuraFeesFromData(&data), nil
 }
 
+// bigIntFromFloatString converts Gwei to Wei, returning nil for negative, NaN, Inf or
+// out of int64 range values, as their float to int conversion is implementation-dependent.
 func bigIntFromFloatString(s string) *big.Int {
 	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
+	if err != nil || !(f*1e9 >= 0 && f*1e9 < 1<<63) {
 		return nil
 	}
 	return big.NewInt(int64(f * 1e9))

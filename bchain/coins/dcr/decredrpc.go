@@ -292,9 +292,9 @@ type MempoolTxsResult struct {
 type EstimateSmartFeeResult struct {
 	Error  Error `json:"error"`
 	Result struct {
-		FeeRate float64  `json:"feerate"`
-		Errors  []string `json:"errors"`
-		Blocks  int64    `json:"blocks"`
+		FeeRate common.JSONNumber `json:"feerate"`
+		Errors  []string          `json:"errors"`
+		Blocks  int64             `json:"blocks"`
 	} `json:"result"`
 }
 
@@ -762,8 +762,17 @@ func (d *DecredRPC) EstimateSmartFee(blocks int, conservative bool) (big.Int, er
 	if smartFeeEstimate.Error.Message != "" {
 		return *big.NewInt(0), mapToStandardErr("Error fetching smart fee estimate: %s", smartFeeEstimate.Error)
 	}
+	// feerate is in DCR/kB
+	r, err := d.Parser.AmountToBigInt(smartFeeEstimate.Result.FeeRate)
+	if err != nil {
+		return r, err
+	}
+	// a failed estimate comes with feerate 0 and the reason in errors
+	if r.Sign() <= 0 || len(smartFeeEstimate.Result.Errors) > 0 {
+		return *big.NewInt(0), fmt.Errorf("estimatesmartfee: %w for %d blocks %v", bchain.ErrNoFeeEstimate, blocks, smartFeeEstimate.Result.Errors)
+	}
 
-	return *big.NewInt(int64(smartFeeEstimate.Result.FeeRate)), nil
+	return r, nil
 }
 
 // EstimateFee returns fee estimation.

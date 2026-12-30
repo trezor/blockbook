@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/golang/glog"
+	"github.com/juju/errors"
 	"github.com/trezor/blockbook/bchain"
 	"github.com/trezor/blockbook/common"
 	"golang.org/x/sync/singleflight"
@@ -136,6 +137,21 @@ func (p *alternativeFeeProvider) cachedWithin(d time.Duration) *bchain.Eip1559Fe
 	return p.eip1559Fees.Copy()
 }
 
+// validEip1559Fees rejects a provider snapshot with a missing or negative value or tip > maxFee,
+// so that it is not cached and the read path keeps the last good or on-chain fees.
+func validEip1559Fees(f *bchain.Eip1559Fees) bool {
+	if f == nil || f.BaseFeePerGas == nil || f.BaseFeePerGas.Sign() < 0 {
+		return false
+	}
+	for _, t := range []*bchain.Eip1559Fee{f.Low, f.Medium, f.High} {
+		if t == nil || t.MaxFeePerGas == nil || t.MaxPriorityFeePerGas == nil ||
+			t.MaxPriorityFeePerGas.Sign() < 0 || t.MaxFeePerGas.Cmp(t.MaxPriorityFeePerGas) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // refresh runs one upstream fetch and stores the result; called only inside the
 // singleflight group so at most one fetch is in flight. Errors are logged, not
 // returned — the read path falls back to stale/on-chain data.
@@ -154,6 +170,9 @@ func (p *alternativeFeeProvider) refresh() {
 	p.mux.Unlock()
 	// fetch outside the lock; bounded by feeHTTPClient's timeout
 	fees, err := p.fetch()
+	if err == nil && !validEip1559Fees(fees) {
+		err = errors.New("invalid fee snapshot")
+	}
 	p.mux.Lock()
 	defer p.mux.Unlock()
 	if err != nil {

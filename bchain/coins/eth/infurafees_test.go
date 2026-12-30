@@ -83,3 +83,22 @@ func TestInfuraFeeProviderUsesCachedFeesDuringStaleWindow(t *testing.T) {
 		t.Fatal("GetEip1559Fees() returned fees after stale window")
 	}
 }
+
+func TestProviderFeeConversionRejectsInvalidValues(t *testing.T) {
+	for _, s := range []string{"-5", "NaN", "Inf", "9999999999", "x"} {
+		if got := bigIntFromFloatString(s); got != nil {
+			t.Errorf("bigIntFromFloatString(%q) = %s, want nil", s, got)
+		}
+	}
+	if got := bigIntFromFloatString("2.5"); got == nil || got.Int64() != 2500000000 {
+		t.Errorf(`bigIntFromFloatString("2.5") = %v, want 2500000000`, got)
+	}
+	for _, s := range []string{"-123", "not-a-number", ""} {
+		if got := bigIntFromString(s); got != nil {
+			t.Errorf("bigIntFromString(%q) = %s, want nil", s, got)
+		}
+	}
+	if got := bigIntFromString("2500000000"); got == nil || got.Int64() != 2500000000 {
+		t.Errorf(`bigIntFromString("2500000000") = %v, want 2500000000`, got)
+	}
+}

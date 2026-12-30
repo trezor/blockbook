@@ -229,6 +229,33 @@ func TestGetEip1559FeesFailurePacingAndOnchainFallback(t *testing.T) {
 	}
 }
 
+// An invalid snapshot is handled like a failed fetch for every provider: it is not cached.
+func TestGetEip1559FeesRejectsInvalidSnapshot(t *testing.T) {
+	tier := func(maxFee *big.Int) *bchain.Eip1559Fee {
+		return &bchain.Eip1559Fee{MaxFeePerGas: maxFee, MaxPriorityFeePerGas: big.NewInt(2)}
+	}
+	snapshot := func(mediumMaxFee *big.Int) *bchain.Eip1559Fees {
+		return &bchain.Eip1559Fees{BaseFeePerGas: big.NewInt(10), Low: tier(big.NewInt(11)), Medium: tier(mediumMaxFee), High: tier(big.NewInt(13))}
+	}
+	// negative, missing and below the tip
+	for _, maxFee := range []*big.Int{big.NewInt(-5), nil, big.NewInt(1)} {
+		provider := &alternativeFeeProvider{
+			ttl:   time.Minute,
+			fetch: func() (*bchain.Eip1559Fees, error) { return snapshot(maxFee), nil },
+		}
+		if fees, err := provider.GetEip1559Fees(); err != nil || fees != nil {
+			t.Errorf("medium maxFeePerGas %v: fees=%v err=%v, want nil, nil", maxFee, fees, err)
+		}
+	}
+	provider := &alternativeFeeProvider{
+		ttl:   time.Minute,
+		fetch: func() (*bchain.Eip1559Fees, error) { return snapshot(big.NewInt(12)), nil },
+	}
+	if fees, err := provider.GetEip1559Fees(); err != nil || fees == nil {
+		t.Errorf("valid snapshot: fees=%v err=%v", fees, err)
+	}
+}
+
 func TestGetEip1559FeesReturnsCopy(t *testing.T) {
 	provider := &alternativeFeeProvider{
 		ttl: time.Minute,
