@@ -281,6 +281,38 @@ func TestGetInternalDataForBlockDropsChildrenOfRevertedRoot(t *testing.T) {
 	})
 }
 
+func TestGetInternalDataForBlockFailedRootCreateRegistersNoContract(t *testing.T) {
+	const (
+		sender   = "0xa9d1e08c7793af67e9d92fe308d5697fb81d3e43"
+		deployed = "0xa3b36b1ee03f71926957194abad51a7c652e77d6"
+		zero     = "0x0000000000000000000000000000000000000000"
+	)
+	// Erigon 3.5 reports the zero address as to of a failed creation, geth omits it
+	rpcClient := &mockTraceRPC{trace: []rpcTraceResult{
+		{Result: rpcCallTrace{Type: "CREATE", From: sender, To: zero, Error: "out of gas"}},
+		{Result: rpcCallTrace{Type: "CREATE2", From: sender, Error: "out of gas"}},
+		{Result: rpcCallTrace{Type: "CREATE", From: sender, To: deployed}},
+	}}
+	b := &EthereumRPC{RPC: rpcClient, ChainConfig: &Configuration{ProcessInternalTransactions: true}}
+	bchain.ProcessInternalTransactions = true
+	t.Cleanup(func() {
+		bchain.ProcessInternalTransactions = false
+	})
+
+	data, contracts, err := b.getInternalDataForBlock(context.Background(), "0xabc", 1, make([]bchain.RpcTransaction, 3))
+	if err != nil {
+		t.Fatalf("getInternalDataForBlock() error = %v", err)
+	}
+	for i, want := range []string{"", "", deployed} {
+		if data[i].Contract != want {
+			t.Errorf("data[%d].Contract = %q, want %q", i, data[i].Contract, want)
+		}
+	}
+	if len(contracts) != 1 || contracts[0].Contract != deployed {
+		t.Errorf("contracts = %+v, want only %s", contracts, deployed)
+	}
+}
+
 func assertInternalTransfers(t *testing.T, got, want []bchain.EthereumInternalTransfer) {
 	t.Helper()
 	if len(got) != len(want) {
