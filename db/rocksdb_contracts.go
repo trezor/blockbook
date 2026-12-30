@@ -112,6 +112,10 @@ func (d *RocksDB) GetContractInfo(contract bchain.AddressDescriptor, standardFro
 	reorgGen := d.reorgGen.Load()
 	protocolGen := d.protocolGen.Load()
 	contractInfo, found := cachedContracts.get(cacheKey, reorgGen, protocolGen)
+	// a cached row without a standard is re-read so that it takes the one from context
+	if found && contractInfo != nil && standardFromContext != bchain.UnknownTokenStandard && contractInfo.Standard == bchain.UnknownTokenStandard {
+		found = false
+	}
 	if !found {
 		val, err := d.db.GetCF(d.ro, d.cfh[cfContracts], contract)
 		if err != nil {

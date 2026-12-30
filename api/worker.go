@@ -486,8 +486,8 @@ func (w *Worker) GetTransactionFromBchainTx(bchainTx *bchain.Tx, height int, spe
 		if err != nil {
 			glog.Errorf("GetTokenTransfersFromTx error %v, %v", err, bchainTx)
 		}
-		tokens = w.getEthereumTokensTransfers(tokenTransfers, addresses)
 		ethTxData := w.chainParser.GetEthereumTxData(bchainTx)
+		tokens = w.getEthereumTokensTransfers(tokenTransfers, addresses, ethTxData.Status == bchain.TxStatusPending)
 
 		var internalData *bchain.EthereumInternalData
 		if bchain.ProcessInternalTransactions {
@@ -660,7 +660,7 @@ func (w *Worker) GetTransactionFromMempoolTx(mempoolTx *bchain.MempoolTx) (*Tx, 
 		if len(mempoolTx.Vout) > 0 {
 			valOutSat = mempoolTx.Vout[0].ValueSat
 		}
-		tokens = w.getEthereumTokensTransfers(mempoolTx.TokenTransfers, addresses)
+		tokens = w.getEthereumTokensTransfers(mempoolTx.TokenTransfers, addresses, true)
 		ethTxData := w.chainParser.GetEthereumTxData(&bchain.Tx{
 			Txid:             mempoolTx.Txid,
 			CoinSpecificData: mempoolTx.CoinSpecificData,
@@ -801,7 +801,8 @@ func (w *Worker) getProbedContractDescriptorInfo(cd bchain.AddressDescriptor, st
 // getEthereumTokensTransfers maps parsed transfers to the API shape. Addresses and value come from
 // the log or calldata, so a transfer whose contract metadata cannot be read is kept with the coin's
 // decimals rather than dropped or left as a zero value (trezor/blockbook#1715).
-func (w *Worker) getEthereumTokensTransfers(transfers bchain.TokenTransfers, addresses map[string]struct{}) []TokenTransfer {
+// fromCalldata marks transfers of a tx without a receipt, whose standard is only a guess.
+func (w *Worker) getEthereumTokensTransfers(transfers bchain.TokenTransfers, addresses map[string]struct{}, fromCalldata bool) []TokenTransfer {
 	tokens := make([]TokenTransfer, 0, len(transfers))
 	if len(transfers) > 0 {
 		sort.Sort(transfers)
@@ -811,7 +812,12 @@ func (w *Worker) getEthereumTokensTransfers(transfers bchain.TokenTransfers, add
 			standard := bchain.EthereumTokenStandardMap[t.Standard]
 			contractInfo, ok := contractCache[t.Contract]
 			if !ok {
-				info, _, err := w.GetContractInfo(t.Contract, standard)
+				// a guessed standard must not be stored as the contract's standard
+				standardFromContext := standard
+				if fromCalldata {
+					standardFromContext = bchain.UnknownTokenStandard
+				}
+				info, _, err := w.GetContractInfo(t.Contract, standardFromContext)
 				if err != nil {
 					glog.Errorf("getContractInfo error %v, contract %v", err, t.Contract)
 					info = &bchain.ContractInfo{Standard: standard, Decimals: w.chainParser.AmountDecimals()}
