@@ -46,6 +46,7 @@
 | CPUchain                         | 9190             | 9090               | 8090        | 38390                                               |
 | DeepOnion                        | 9191             | 9091               | 8091        | 38391                                               |
 | Unobtanium                       | 9192             | 9092               | 65535       | 38392                                               |
+| Triangles                        | 9193             | 9093               | 8093        | 38393                                               |
 | Omotenashicoin                   | 9194             | 9094               | 8094        | 38394                                               |
 | BitZeny                          | 9195             | 9095               | 8095        | 38395                                               |
 | Trezarcoin                       | 9196             | 9096               | 8096        | 38396                                               |
@@ -63,8 +64,10 @@
 | Tron                             | 9312             | 9212               | 8545        | 1111 p2p, 5555                                      |
 | Robinhood Archive                | 9313             | 9213               | 8213        | 38413 p2p, 8313 http                                |
 | HyperEVM Archive                 | 9314             | 9214               | 8214        | 38414 p2p, 8314 http                                |
+| Ethereum Testnet Hoodi           | 19106            | 19006              | 18006       | 18106 http, 18506 authrpc, 48306 p2p                |
 | Bitcoin Signet                   | 19120            | 19020              | 18020       | 48320                                               |
 | Bitcoin Regtest                  | 19121            | 19021              | 18021       | 48321                                               |
+| Ethereum Testnet Hoodi Archive   | 19126            | 19026              | 18026       | 18126 http, 18126 torrent, 18526 authrpc, 48326 p2p |
 | Bitcoin Testnet4                 | 19129            | 19029              | 18029       | 48329                                               |
 | Bitcoin Testnet                  | 19130            | 19030              | 18030       | 48330                                               |
 | Bitcoin Cash Testnet             | 19131            | 19031              | 18031       | 48331                                               |
@@ -83,8 +86,6 @@
 | Koto Testnet                     | 19151            | 19051              | 18051       | 48351                                               |
 | Decred Testnet                   | 19161            | 19061              | 18061       | 48361                                               |
 | Flo Testnet                      | 19166            | 19066              | 18066       | 48366                                               |
-| Ethereum Testnet Hoodi           | 19106            | 19006              | 18006       | 18106 http, 18506 authrpc, 48306 p2p                |
-| Ethereum Testnet Hoodi Archive   | 19126            | 19026              | 18026       | 18126 http, 18126 torrent, 18526 authrpc, 48326 p2p |
 | Ethereum Testnet Sepolia         | 19176            | 19076              | 18076       | 18176 http, 18576 authrpc, 48376 p2p                |
 | Robinhood Chain Testnet          | 19177            | 19077              | 18077       | 18177 http, 48377 p2p                               |
 | Ethereum Testnet Sepolia Archive | 19186            | 19086              | 18086       | 18186 http, 18186 torrent, 18586 authrpc, 48386 p2p |
