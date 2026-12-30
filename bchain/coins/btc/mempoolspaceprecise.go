@@ -48,7 +48,6 @@ func NewMempoolSpacePreciseFee(chain bchain.BlockChain, params string, metrics *
 		return nil, err
 	}
 
-	p.chain = chain
 	p.metrics = metrics
 	p.name = "mempoolspaceprecise"
 	go p.downloader()
@@ -73,7 +72,7 @@ func NewMempoolSpacePreciseFeeProviderFromParamsWithoutChain(params mempoolSpace
 }
 
 func (p *mempoolSpacePreciseFeeProvider) downloader() {
-	p.pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
+	pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
 		var data mempoolSpacePreciseFeeResult
 		if err := p.getData(&data); err != nil {
 			glog.Error("getData ", err)

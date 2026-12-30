@@ -44,13 +44,12 @@ func NewMempoolSpaceFee(chain bchain.BlockChain, params string, metrics *common.
 	if p.params.URL == "" || p.params.PeriodSeconds == 0 {
 		return nil, errors.New("NewMempoolSpaceFee: Missing parameters")
 	}
-	p.chain = chain
 	go p.mempoolSpaceFeeDownloader()
 	return p, nil
 }
 
 func (p *mempoolSpaceFeeProvider) mempoolSpaceFeeDownloader() {
-	p.pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
+	pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
 		var data mempoolSpaceFeeResult
 		if err := p.mempoolSpaceFeeGetData(&data); err != nil {
 			glog.Error("mempoolSpaceFeeGetData ", err)

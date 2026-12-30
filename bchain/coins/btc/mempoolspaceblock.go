@@ -71,7 +71,6 @@ func NewMempoolSpaceBlockFee(chain bchain.BlockChain, params string, metrics *co
 		return nil, err
 	}
 
-	p.chain = chain
 	p.metrics = metrics
 	p.name = "mempoolspaceblock"
 	go p.downloader()
@@ -113,7 +112,7 @@ func NewMempoolSpaceBlockFeeProviderFromParamsWithoutChain(params mempoolSpaceBl
 }
 
 func (p *mempoolSpaceBlockFeeProvider) downloader() {
-	p.pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
+	pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
 		var data []mempoolSpaceBlockFeeResult
 		if err := p.getData(&data); err != nil {
 			glog.Error("getData ", err)
