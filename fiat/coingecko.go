@@ -200,6 +200,26 @@ func resolveCoinGeckoBootstrapURL(bootstrapURL string) string {
 	return coingeckoBootstrapURL
 }
 
+var coingeckoAPIKeyHosts = map[string]struct{}{"api.coingecko.com": {}, "pro-api.coingecko.com": {}}
+
+// coingeckoAPIKeyAllowed keeps the API key off the CDN, mirrors and redirect targets.
+func coingeckoAPIKeyAllowed(u *url.URL) bool {
+	_, ok := coingeckoAPIKeyHosts[strings.ToLower(u.Hostname())]
+	return ok && u.Scheme == "https"
+}
+
+// coingeckoCheckRedirect strips the key headers Go would otherwise copy to any redirect target.
+func coingeckoCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if !coingeckoAPIKeyAllowed(req.URL) {
+		req.Header.Del("x-cg-pro-api-key")
+		req.Header.Del("x-cg-demo-api-key")
+	}
+	return nil
+}
+
 // NewCoinGeckoDownloader creates a coingecko structure that implements the RatesDownloaderInterface
 func NewCoinGeckoDownloader(db *db.RocksDB, network string, coinShortcut string, bootstrapURL string, coin string, platformIdentifier string, platformVsCurrency string, allowedVsCurrencies string, timeFormat string, plan string, metrics *common.Metrics, throttleDown bool) RatesDownloaderInterface {
 	allowedVsCurrenciesMap := getAllowedVsCurrenciesMap(allowedVsCurrencies)
@@ -235,7 +255,8 @@ func NewCoinGeckoDownloader(db *db.RocksDB, network string, coinShortcut string,
 		httpTimeout:         DefaultHTTPTimeout,
 		timeFormat:          timeFormat,
 		httpClient: &http.Client{
-			Timeout: DefaultHTTPTimeout,
+			Timeout:       DefaultHTTPTimeout,
+			CheckRedirect: coingeckoCheckRedirect,
 		},
 		db:                       db,
 		minHttpRequestInterval:   minRequestInterval,
@@ -462,7 +483,7 @@ func (cg *Coingecko) makeReq(ctx context.Context, url string, endpoint string, p
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", coingeckoUserAgent())
-		if cg.apiKey != "" {
+		if cg.apiKey != "" && coingeckoAPIKeyAllowed(req.URL) {
 			// Use the paid-tier header by default when an API key is provided.
 			if plan == "free" {
 				req.Header.Set("x-cg-demo-api-key", cg.apiKey)
