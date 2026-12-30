@@ -12,7 +12,7 @@ import (
 
 // feeProviderHTTPClient bounds each poll, so a blackholed provider (e.g. an IP ban
 // dropping SYNs) cannot stall the poll loop for the OS connect timeout.
-var feeProviderHTTPClient = &http.Client{Timeout: 10 * time.Second}
+var feeProviderHTTPClient = &http.Client{Timeout: common.AlternativeFeeHTTPTimeout}
 
 // maxPollBackoff stays below estimateFee's 10 min staleness limit,
 // so the first poll after an outage still lands before the fees expire.
