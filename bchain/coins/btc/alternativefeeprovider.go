@@ -3,6 +3,7 @@ package btc
 import (
 	"fmt"
 	"math/big"
+	"net/http"
 	"sync"
 	"time"
 
@@ -11,6 +12,14 @@ import (
 	"github.com/trezor/blockbook/bchain"
 	"github.com/trezor/blockbook/common"
 )
+
+// feeProviderHTTPClient bounds each poll, so a blackholed provider (e.g. an IP ban
+// dropping SYNs) cannot stall the poll loop for the OS connect timeout.
+var feeProviderHTTPClient = &http.Client{Timeout: 10 * time.Second}
+
+// maxPollBackoff stays below estimateFee's 10 min staleness limit,
+// so the first poll after an outage still lands before the fees expire.
+const maxPollBackoff = 5 * time.Minute
 
 type alternativeFeeProviderFee struct {
 	blocks   int
@@ -32,6 +41,34 @@ func (p *alternativeFeeProvider) observeRequest(status string) {
 		return
 	}
 	p.metrics.AlternativeFeeProviderRequests.With(common.Labels{"provider": p.name, "status": status}).Inc()
+}
+
+// pollLoop calls poll forever, backing off exponentially on consecutive failures
+// so that a rate-limiting provider (429) is not hammered into banning us.
+func (p *alternativeFeeProvider) pollLoop(period time.Duration, poll func() bool) {
+	failures, counter := 0, 0
+	for {
+		if poll() {
+			if counter%60 == 0 {
+				p.compareToDefault()
+			}
+			counter++
+			failures = 0
+		} else {
+			failures++
+		}
+		time.Sleep(nextPollDelay(period, failures))
+	}
+}
+
+// nextPollDelay doubles period per consecutive failure, capped at maxPollBackoff (or period if longer).
+func nextPollDelay(period time.Duration, failures int) time.Duration {
+	limit := max(maxPollBackoff, period)
+	delay := period
+	for i := 0; i < failures && delay < limit; i++ {
+		delay *= 2
+	}
+	return min(delay, limit)
 }
 
 type alternativeFeeProviderInterface interface {

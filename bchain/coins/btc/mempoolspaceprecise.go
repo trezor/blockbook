@@ -73,25 +73,14 @@ func NewMempoolSpacePreciseFeeProviderFromParamsWithoutChain(params mempoolSpace
 }
 
 func (p *mempoolSpacePreciseFeeProvider) downloader() {
-	period := time.Duration(p.params.PeriodSeconds) * time.Second
-	timer := time.NewTimer(period)
-	counter := 0
-	for {
+	p.pollLoop(time.Duration(p.params.PeriodSeconds)*time.Second, func() bool {
 		var data mempoolSpacePreciseFeeResult
-		err := p.getData(&data)
-		if err != nil {
+		if err := p.getData(&data); err != nil {
 			glog.Error("getData ", err)
-		} else {
-			if p.processData(&data) {
-				if counter%60 == 0 {
-					p.compareToDefault()
-				}
-				counter++
-			}
+			return false
 		}
-		<-timer.C
-		timer.Reset(period)
-	}
+		return p.processData(&data)
+	})
 }
 
 func (p *mempoolSpacePreciseFeeProvider) processData(data *mempoolSpacePreciseFeeResult) bool {
@@ -136,7 +125,7 @@ func (p *mempoolSpacePreciseFeeProvider) getData(res interface{}) error {
 	if err != nil {
 		return err
 	}
-	httpRes, err := http.DefaultClient.Do(httpReq)
+	httpRes, err := feeProviderHTTPClient.Do(httpReq)
 	if httpRes != nil {
 		defer httpRes.Body.Close()
 	}
