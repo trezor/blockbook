@@ -1225,8 +1225,11 @@ func (w *Worker) getEthereumContractBalanceFromBlockchain(addrDesc, contract bch
 	if err != nil {
 		return nil, errors.Annotatef(err, "GetContractInfo %v", contract)
 	}
+	// balanceOf(address) is an ERC20 balance; ERC721 returns a token count and ERC1155 does not have it
+	isNFT := ci.Standard == bchain.EthereumTokenStandardMap[bchain.NonFungibleToken] ||
+		ci.Standard == bchain.EthereumTokenStandardMap[bchain.MultiToken]
 	// do not read contract balances etc in case of Basic option
-	if details >= AccountDetailsTokenBalances && validContract {
+	if details >= AccountDetailsTokenBalances && validContract && !isNFT {
 		b, err = w.chain.EthereumTypeGetErc20ContractBalance(addrDesc, contract)
 		if err != nil {
 			// return nil, nil, nil, errors.Annotatef(err, "EthereumTypeGetErc20ContractBalance %v %v", addrDesc, c.Contract)
@@ -1401,8 +1404,9 @@ func (w *Worker) getEthereumTypeAddressBalances(addrDesc bchain.AddressDescripto
 					return nil, nil, err
 				}
 				// tokenBalances responses should not contain metadata-only tokens
-				// without any holdings field.
-				if details >= AccountDetailsTokenBalances && !hasEthereumTokenHoldingsField(t) {
+				// without any holdings field. A contract filter asks for this row, so keep it:
+				// dropping it would switch off the query for its transactions below.
+				if details >= AccountDetailsTokenBalances && len(filterDesc) == 0 && !hasEthereumTokenHoldingsField(t) {
 					continue
 				}
 				d.tokens[j] = *t
