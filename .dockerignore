@@ -1,0 +1,22 @@
+# Build context of the runtime image (build/docker/runtime/Dockerfile). Keep it to what the
+# Go build and the config generator read; the build environment images use their own contexts.
+.git
+.github
+.idea
+.vscode
+.gocache
+.dev
+.spec
+**/__pycache__
+data*
+profile
+vendor
+build/pkg-defs
+build/blockbook
+build/blockchaincfg.json
+build/ldb
+build/sst_dump
+build/*.deb
+tests
+**/*_test.go
+configs/grafana/grafana.json

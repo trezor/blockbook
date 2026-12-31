@@ -22,7 +22,7 @@ BB_RPC_ENV := $(BB_RPC_ENV)$(if $(BB_STAGING), -e BB_STAGING)
 
 TARGETS=$(subst .json,, $(shell ls configs/coins))
 
-.PHONY: build build-debug test test-connectivity test-integration test-e2e test-all typescriptify deb
+.PHONY: build build-debug test test-connectivity test-integration test-e2e test-all typescriptify deb docker-image
 
 build: .bin-image
 	docker run -t --rm -e PACKAGER=$(PACKAGER) -e BB_BUILD_ENV=$(BB_BUILD_ENV) -e GITCOMMIT=$(GITCOMMIT) $(BB_RPC_ENV) -v "$(CURDIR):/src" -v "$(CURDIR)/build:/out" $(BIN_IMAGE) make build ARGS="$(ARGS)"
@@ -97,6 +97,10 @@ build-images: clean-images
 	else \
 		echo "Image $(DEB_IMAGE) is up to date"; \
 	fi
+
+# Runtime image for self-hosters, built the same way as in CI (docker-bake.hcl, docs/docker.md).
+docker-image:
+	VERSION=$$(awk -F'"' '$$2=="version" {print $$4}' configs/environ.json) GITCOMMIT=$(GITCOMMIT) docker buildx bake --load local
 
 clean: clean-bin clean-deb
 

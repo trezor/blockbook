@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"os"
 	"reflect"
 	"time"
 
@@ -164,9 +163,9 @@ type metricsSetter interface {
 
 // NewBlockChain creates bchain.BlockChain and bchain.Mempool for the coin passed by the parameter coin
 func NewBlockChain(coin string, configfile string, pushHandler func(bchain.NotificationType), metrics *common.Metrics) (bchain.BlockChain, bchain.Mempool, error) {
-	data, err := os.ReadFile(configfile)
+	data, err := common.ReadBlockchainCfg(configfile)
 	if err != nil {
-		return nil, nil, errors.Annotatef(err, "Error reading file %v", configfile)
+		return nil, nil, err
 	}
 	var config json.RawMessage
 	err = json.Unmarshal(data, &config)

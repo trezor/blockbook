@@ -1,0 +1,109 @@
+name: Docker Image
+
+# Builds the self-hoster runtime image (build/docker/runtime, docker-bake.hcl) for amd64 and
+# arm64 on native GitHub-hosted runners and publishes it to GHCR. Pull requests that touch the
+# image only build it. The build never sees repository variables or secrets other than the
+# GHCR token, so no private backend URL can be rendered into the published configs.
+
+on:
+  push:
+    branches: [ master ]
+    tags: [ 'v*' ]
+  pull_request:
+    paths:
+      - '.dockerignore'
+      - 'docker-bake.hcl'
+      - 'build/docker/**'
+      - 'build/templates/blockbook/**'
+      - 'build/tools/**'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  prepare:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A release tag names the version; any other build reports the version in configs/environ.json.
+      - name: Resolve version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            version="${REF_NAME#v}"
+          else
+            version="$(jq -r .version configs/environ.json)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Image
+    needs: prepare
+    uses: docker/github-builder/.github/workflows/bake.yml@484676bccc2a2e573625b1b506d935e1224ee334 # v1.21.0
+    permissions:
+      contents: read
+      id-token: write # keyless signing of the attestations
+      packages: write # push to ghcr.io
+    with:
+      target: image
+      output: image
+      push: ${{ github.event_name != 'pull_request' }}
+      cache: true
+      sbom: true
+      vars: |
+        VERSION=${{ needs.prepare.outputs.version }}
+        GITCOMMIT=${{ github.sha }}
+      meta-images: ghcr.io/${{ github.repository }}
+      meta-tags: |
+        type=semver,pattern={{version}}
+        type=semver,pattern={{major}}.{{minor}}
+        type=raw,value=stable,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+        type=edge,branch=master
+        type=sha
+      set-meta-labels: true
+      set-meta-annotations: true
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+  smoke-test:
+    name: Smoke test (${{ matrix.runner }})
+    needs: image
+    if: ${{ github.event_name != 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, ubuntu-24.04-arm ]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      # The pushed image must start: the binary finds its shared libraries and the rendered
+      # coin configs are in place. Syncing needs a backend, which CI does not have.
+      - name: Run the published image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}
+        run: |
+          docker run --rm "$IMAGE" list-coins | grep -q '^bitcoin	'
+          docker run --rm "$IMAGE" blockbook -help 2>&1 | grep -q 'blockchaincfg'
+          docker run --rm "$IMAGE" ldb --version
+          if docker run --rm "$IMAGE"; then
+            echo "the image must refuse to start without COIN" >&2
+            exit 1
+          fi

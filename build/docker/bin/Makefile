@@ -6,6 +6,7 @@ LDFLAGS := -X github.com/trezor/blockbook/common.version=$(VERSION) -X github.co
 BLOCKBOOK_BASE := $(GOPATH)/src/github.com/trezor
 BLOCKBOOK_SRC := $(BLOCKBOOK_BASE)/blockbook
 ARGS ?=
+OUT ?= /out
 
 # JEMALLOC is set by the image build arg. The static archive goes in by path because cgo's linker-flag
 # allowlist rejects -l:libjemalloc_pic.a; gcc resolves the multiarch directory.
@@ -21,17 +22,17 @@ all: build tools
 
 build: prepare-sources
 	cd $(BLOCKBOOK_SRC) && go build -o $(CURDIR)/blockbook -ldflags="-s -w $(LDFLAGS)" $(ARGS)
-	cp $(CURDIR)/blockbook /out/blockbook
-	chown $(PACKAGER) /out/blockbook
+	cp $(CURDIR)/blockbook $(OUT)/blockbook
+	chown $(PACKAGER) $(OUT)/blockbook
 
 build-debug: prepare-sources
 	cd $(BLOCKBOOK_SRC) && go build -o $(CURDIR)/blockbook -ldflags="$(LDFLAGS)" $(ARGS)
-	cp $(CURDIR)/blockbook /out/blockbook
-	chown $(PACKAGER) /out/blockbook
+	cp $(CURDIR)/blockbook $(OUT)/blockbook
+	chown $(PACKAGER) $(OUT)/blockbook
 
 tools:
-	cp $(CURDIR)/{ldb,sst_dump} /out
-	chown $(PACKAGER) /out/{ldb,sst_dump}
+	cp $(CURDIR)/{ldb,sst_dump} $(OUT)
+	chown $(PACKAGER) $(OUT)/{ldb,sst_dump}
 
 test: prepare-sources
 	cd $(BLOCKBOOK_SRC) && go test -tags 'unittest' `go list ./... | grep -vP '^github.com/trezor/blockbook/(contrib|tests)'` $(ARGS)

@@ -58,6 +58,7 @@
 
 ### Configuration and Deployment
 
+- **Docker image for self-hosters**: `ghcr.io/trezor/blockbook`, one amd64/arm64 image for all coins built and published by CI; the coin is picked with `COIN` and the backend connection with the new runtime `BB_RPC_URL`/`BB_RPC_URL_WS`/`BB_RPC_USER`/`BB_RPC_PASS`/`BB_MQ_URL` overrides. See `docs/docker.md`.
 - **Configurable backend RPC endpoints for builds/tests** ([#1392](https://github.com/trezor/blockbook/pull/1392)): adds per-coin `BB_RPC_URL_*` overrides for non-local backends, `BB_RPC_BIND_HOST_*`/`BB_RPC_ALLOW_IP_*` for safer network exposure, plus `rpc_url_ws_template` and `BB_RPC_URL_WS_*` overrides.
 - **Override Message Queue URL from environment variables** ([#1468](https://github.com/trezor/blockbook/pull/1468)): allows overriding the message queue connection URL via environment variables without modifying coin config.
 - **Configurable debouncedelay; increased defaults for Polygon and Arbitrum** ([#1475](https://github.com/trezor/blockbook/pull/1475)): makes the newHeads debounce delay configurable and increases defaults for Polygon and Arbitrum to tolerate frequent short reorgs; adds explicit `trace_timeout` for heavy `debug_traceBlockByHash` calls.
